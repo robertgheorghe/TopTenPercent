@@ -1,0 +1,15 @@
+services:
+  app:
+    ports: !reset []
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:4000:5173"
+    depends_on:
+      - app
+    develop:
+      watch:
+        - action: sync
+          path: ./frontend/src
+          target: /app/src
+          initial_sync: true

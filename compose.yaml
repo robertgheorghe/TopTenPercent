@@ -1,6 +1,10 @@
 services:
   app:
-    build: ./backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    ports:
+      - "127.0.0.1:4000:8000"
     environment:
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is missing or empty in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is missing or empty in .env}
@@ -21,18 +25,5 @@ services:
       interval: 5s
       timeout: 5s
       retries: 12
-  frontend:
-    build: ./frontend
-    ports:
-      - "127.0.0.1:4000:5173"
-    depends_on:
-      - app
-    develop:
-      watch:
-        - action: sync
-          path: ./frontend/src
-          target: /app/src
-          initial_sync: true
-
 volumes:
   postgres_data:

@@ -1,6 +1,14 @@
+FROM node:24.22.3-bookworm-slim AS frontend_build
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
 FROM python:3.12.16-slim-bookworm
 WORKDIR /app
-COPY requirements.txt .
+COPY backend/requirements.txt .
 RUN python -m pip install --no-cache-dir -r requirements.txt
-COPY manage.py .
-COPY toptenpercent ./toptenpercent
+COPY backend/manage.py .
+COPY backend/toptenpercent ./toptenpercent
+COPY --from=frontend_build /frontend/dist ./frontend/dist

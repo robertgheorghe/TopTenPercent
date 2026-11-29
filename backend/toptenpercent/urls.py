@@ -1,5 +1,7 @@
+from django.conf import settings
 from django.db import OperationalError, connection
 from django.urls import path
+from django.views.static import serve
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
@@ -17,4 +19,11 @@ def health(request):
 
 urlpatterns = [
     path("api/health/", health),
+    # Local-only app: serve the Vite build without introducing another server.
+    path("", serve, {"path": "index.html", "document_root": settings.FRONTEND_DIST}),
+    path(
+        "assets/<path:path>",
+        serve,
+        {"document_root": settings.FRONTEND_DIST / "assets"},
+    ),
 ]

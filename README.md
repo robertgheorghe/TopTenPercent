@@ -7,7 +7,8 @@ Personal classic FPL analysis project. Official FPL endpoints are the agreed MVP
 Fixture scoring, gameweek aggregation, bounded collection and reconciliation have
 42 offline standard-library tests. The saved 2026/27 GW1–2 sample reconciled
 eight player-fixture records and eight player-gameweeks with zero diagnostics.
-Docker Compose runs React with Vite, Django REST Framework and PostgreSQL.
+Docker Compose runs built React with Django REST Framework and PostgreSQL.
+An optional development configuration provides Vite live reload.
 The offline tools use a separate Python 3.12 `.venv`, which Git ignores.
 
 ## Start the local app on Windows
@@ -24,14 +25,40 @@ if (-not (Test-Path -LiteralPath .env)) {
 ```
 
 ```powershell
-docker compose up --build --watch
+docker compose up --build
 ```
 
 Open [localhost:4000](http://localhost:4000) and expect **PostgreSQL connected.**
 The [API health endpoint](http://localhost:4000/api/health/) returns `{"database":"ok"}`.
-Edits in `frontend/src/` update the page automatically. Rebuild after changing
-other frontend files. Press Ctrl+C to stop, then run `docker compose down`
-to remove the containers and keep the database volume.
+Django serves the built React page and its assets; Vite is not running in this mode.
+Run the startup command again after changing application files to rebuild.
+This setup uses Django's local file-serving view and development server; it is
+intended for this loopback-only personal app, not public hosting.
+
+For frontend development with live reload, first stop the current mode with Ctrl+C,
+then run:
+
+```powershell
+docker compose down --remove-orphans
+docker compose -f compose.yaml -f compose.dev.yaml up --build --watch
+```
+
+Open the same address, [localhost:4000](http://localhost:4000). Vite serves React
+and proxies `/api/` to Django. Edits in `frontend/src/` update the page automatically;
+restart with `--build --watch` after changing other application files.
+The development override removes Django's host port so only Vite publishes port 4000.
+Use Docker Compose 2.24.0 or later for the override's `!reset` syntax.
+
+To switch back to the built app, press Ctrl+C, then run:
+
+```powershell
+docker compose -f compose.yaml -f compose.dev.yaml down --remove-orphans
+docker compose up --build
+```
+
+Both modes share the same PostgreSQL named volume. The `down` commands remove
+containers and preserve that volume; do not add `--volumes` unless you intend to
+delete the saved database.
 
 ## Offline commands (PowerShell, from the project directory)
 
