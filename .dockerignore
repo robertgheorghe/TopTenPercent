@@ -1,6 +1,8 @@
 **
 !backend/
 !backend/**
+!fpl/
+!fpl/**
 !frontend/
 !frontend/**
 **/__pycache__/

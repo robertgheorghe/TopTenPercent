@@ -5,6 +5,8 @@ from django.views.static import serve
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
+from .transfers import transfer_budget
+
 
 @api_view(["GET"])
 def health(request):
@@ -19,6 +21,7 @@ def health(request):
 
 urlpatterns = [
     path("api/health/", health),
+    path("api/transfer-budget/", transfer_budget),
     # Local-only app: serve the Vite build without introducing another server.
     path("", serve, {"path": "index.html", "document_root": settings.FRONTEND_DIST}),
     path(

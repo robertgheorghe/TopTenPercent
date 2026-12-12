@@ -11,4 +11,5 @@ COPY backend/requirements.txt .
 RUN python -m pip install --no-cache-dir -r requirements.txt
 COPY backend/manage.py .
 COPY backend/toptenpercent ./toptenpercent
+COPY fpl ./fpl
 COPY --from=frontend_build /frontend/dist ./frontend/dist
