@@ -21,6 +21,17 @@ docker compose up --build
 Open [localhost:4000](http://localhost:4000). Stop with Ctrl+C.
 Keep `.env` private. Database data survives restarts; `down --volumes` deletes it.
 
+To enable squad setup, import the dated official FPL snapshot after the app starts:
+
+```powershell
+cmd /c 'docker compose exec -T app python manage.py import_player_catalog < "data\validation-2026-11-07\snapshot.json"'
+```
+
+Use the local snapshot at that path, or substitute another TopTenPercent
+snapshot. Reload the page, select your 15 players, and enter your purchase
+prices and bank in £ millions. Select **Save squad**. The saved squad opens
+automatically when you return to the page.
+
 ## Development
 
 For frontend live reload, stop the app and run:

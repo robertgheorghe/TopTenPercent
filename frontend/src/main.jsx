@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import TransferBudget from "./TransferBudget.jsx";
+import SquadSetup from "./SquadSetup.jsx";
 import "./styles.css";
+import "./squad.css";
 
 function App() {
   const [status, setStatus] = useState("Checking connection…");
@@ -31,6 +33,7 @@ function App() {
         <h1>TopTenPercent</h1>
         <p role="status">{status}</p>
       </header>
+      <SquadSetup />
       <TransferBudget />
     </main>
   );

@@ -1,22 +1,11 @@
 import { useState } from "react";
+import { formatPrice, toTenths } from "./prices.js";
 
 const fields = [
   { name: "purchase_price", label: "Purchase price", example: "5.0", minimum: 1 },
   { name: "current_price", label: "Current price", example: "5.4", minimum: 1 },
   { name: "bank", label: "Cash in the bank", example: "0.4", minimum: 0 },
 ];
-
-function toTenths(value) {
-  // Combine decimal digits before converting to a number to avoid rounding.
-  if (!/^(?:\d+(?:\.\d)?|\.\d)$/.test(value)) return NaN;
-  const [millions, tenths = "0"] = value.split(".");
-  return Number(millions + tenths);
-}
-
-function formatPrice(tenths) {
-  const digits = String(tenths).padStart(2, "0");
-  return `£${digits.slice(0, -1)}.${digits.slice(-1)}m`;
-}
 
 export default function TransferBudget() {
   const [values, setValues] = useState({ purchase_price: "", current_price: "", bank: "" });

@@ -1,0 +1,133 @@
+/* Hallmark · v2.0.0 · shape: app screen · theme: custom · idea: "Enter and revisit your squad" · vibe: "Compact, calm transfer workspace" */
+/* Critique: Use one line per pick and keep the bank and save controls in reach. */
+:root {
+  --squad-edge: #cbd9d6;
+  --squad-muted: #486263;
+  --squad-action: #174248;
+  --squad-hover: #edf5f3;
+  --squad-field: #fdfefe;
+  --squad-field-edge: #7f9389;
+  --squad-error: #a32f25;
+  --squad-focus: #006475;
+  --squad-pressed: #102d30;
+  --squad-action-hover: #13363b;
+}
+
+.squad-setup {
+  --squad-row-columns: minmax(0, 1fr) 5.25rem;
+  --squad-row-gap: 0.5rem;
+  margin-bottom: 1.5rem;
+  padding: 1rem;
+}
+
+.squad-setup h2 { font-size: 1.75rem; text-wrap: balance; }
+.catalog-date, #squad-price-guide { color: var(--squad-muted); }
+.catalog-date { margin: 0.375rem 0 0; font-size: 0.875rem; }
+#squad-price-guide { margin: 0.25rem 0 0.875rem; font-size: 0.875rem; }
+
+.squad-fields, .squad-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.squad-grid, .squad-column { display: grid; align-content: start; gap: 0.875rem; }
+
+.squad-group legend, .squad-row {
+  display: grid;
+  grid-template-columns: var(--squad-row-columns);
+  gap: var(--squad-row-gap);
+}
+
+.squad-group legend {
+  box-sizing: border-box;
+  width: 100%;
+  align-items: baseline;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--squad-edge);
+  color: var(--squad-action);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.squad-price-heading {
+  color: var(--squad-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.squad-row { row-gap: 0.25rem; align-items: start; margin-top: 0.25rem; }
+.squad-row .squad-amount { display: contents; }
+.squad-row .error { grid-column: 1 / -1; margin: 0; }
+.squad-setup label { font-size: 0.875rem; }
+.squad-setup select, .squad-setup input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--squad-field-edge);
+  border-radius: 0.375rem;
+  font: inherit;
+  color: inherit;
+  background: var(--squad-field);
+}
+
+.squad-setup input { font-variant-numeric: tabular-nums; }
+.squad-row input { text-align: right; }
+.squad-row :is(select, input) { scroll-margin-block: 0.5rem 6.5rem; }
+.squad-setup :focus-visible { outline: 3px solid var(--squad-focus); outline-offset: 2px; }
+.squad-setup input[aria-invalid="true"] { border-color: var(--squad-error); }
+.squad-setup button { background: var(--squad-action); }
+.squad-setup button:enabled:hover { background: var(--squad-action-hover); }
+.squad-setup button:enabled:active { background: var(--squad-pressed); }
+.squad-setup select:enabled:hover, .squad-setup input:enabled:hover { background: var(--squad-hover); }
+.squad-setup :is(select, input, button):disabled {
+  background: var(--squad-hover);
+  color: var(--squad-muted);
+  cursor: wait;
+}
+
+.squad-actions {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 10rem) auto;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0 0.5rem;
+  margin-top: 0.875rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--squad-edge);
+  background: var(--squad-field);
+}
+
+.squad-actions button { margin: 0; min-height: 44px; white-space: nowrap; }
+.squad-bank label { margin-bottom: 0.125rem; }
+.squad-bank .squad-amount { display: grid; grid-template-columns: minmax(0, 1fr); }
+.squad-notice, .squad-actions > .error { grid-column: 1 / -1; margin: 0; font-size: 0.875rem; }
+.squad-notice:not(:empty), .squad-actions > .error { margin-top: 0.375rem; }
+
+.visually-hidden, .squad-row .squad-amount label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (min-width: 42rem) {
+  .squad-setup { padding: 1.25rem; }
+  .squad-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.5rem; }
+}
+
+@media (min-width: 42rem) and (pointer: fine) {
+  .squad-setup :is(select, input) { min-height: 36px; font-size: 0.9375rem; }
+}
+
+@media (max-height: 26rem) {
+  .squad-actions { position: static; }
+}
