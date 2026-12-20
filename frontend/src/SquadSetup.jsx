@@ -52,6 +52,15 @@ function SquadForm({ catalog, squad }) {
   const chosen = new Set(draft.picks.filter(pick => pick.player).map(pick => pick.player));
   const activePick = active === null ? null : draft.picks[active];
   const currentPlayer = activePick && playersById.get(activePick.player);
+  const remainingClubs = new Map();
+  if (currentPlayer) {
+    draft.picks.forEach((pick, index) => {
+      const club = playersById.get(pick.player)?.club;
+      if (index !== active && club) {
+        remainingClubs.set(club, (remainingClubs.get(club) ?? 0) + 1);
+      }
+    });
+  }
   const nextOpen = draft.picks.findIndex(pick => !pick.player);
   const season = `${catalog.season}/${String(catalog.season + 1).slice(-2)}`;
   const captured = new Intl.DateTimeFormat("en-GB", {
@@ -77,8 +86,12 @@ function SquadForm({ catalog, squad }) {
     setError("");
   }
 
-  function updatePick(index, changes) {
-    update({ ...draft, picks: draft.picks.map((pick, i) => i === index ? { ...pick, ...changes } : pick) });
+  function updatePick(index, changes, bankAfter) {
+    update({
+      bank: bankAfter == null ? draft.bank : toMillions(bankAfter),
+      picks: draft.picks.map((pick, i) => i === index ? { ...pick, ...changes } : pick),
+    });
+    if (bankAfter != null) setNotice("Replacement and bank updated in your draft.");
   }
 
   function closeBankEditor() {
@@ -198,12 +211,15 @@ function SquadForm({ catalog, squad }) {
               key={active}
               slot={slots[active]}
               current={currentPlayer ? { player: currentPlayer, price: activePick.price } : null}
+              bank={draft.bank === "" ? null : toTenths(draft.bank)}
               players={catalog.players.filter(player =>
-                player.position === slots[active].position && !chosen.has(String(player.id)),
+                player.position === slots[active].position &&
+                !chosen.has(String(player.id)) &&
+                (remainingClubs.get(player.club) ?? 0) < 3,
               )}
               marketPrices={marketPrices.prices}
               amountError={amountError}
-              onConfirm={pick => updatePick(active, pick)}
+              onConfirm={(pick, bankAfter) => updatePick(active, pick, bankAfter)}
               onClose={closePicker}
             />
           </div>
@@ -231,7 +247,7 @@ function SquadForm({ catalog, squad }) {
                         aria-label={`${slot.name}, ${name}, ${detail}`}
                         aria-expanded={index === active}
                         aria-controls={index === active ? "squad-picker" : undefined}
-                        disabled={saving}
+                        disabled={saving || editingBank}
                         onClick={() => setActive(index)}
                       >
                         <span className="squad-club" aria-hidden="true">{player?.club || "+"}</span>
