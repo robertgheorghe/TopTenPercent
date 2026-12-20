@@ -9,6 +9,18 @@ import urllib.request
 BASE = "https://fantasy.premierleague.com/api/"
 
 
+def fetch_observation(path, *, timeout=30):
+    request = urllib.request.Request(BASE + path, headers={"User-Agent": "TopTenPercent-validation/1"})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        raw = response.read()
+    return {
+        "url": BASE + path,
+        "fetched_at": datetime.now(timezone.utc).isoformat(),
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "payload": json.loads(raw),
+    }
+
+
 def fetch_snapshot(destination, players=(1, 4, 12, 411), gameweeks=(1, 2)):
     players, gameweeks = tuple(players), tuple(gameweeks)
     if (len(players) != 4 or len(set(players)) != 4
@@ -22,17 +34,8 @@ def fetch_snapshot(destination, players=(1, 4, 12, 411), gameweeks=(1, 2)):
     observations = {}
 
     def get(path):
-        request = urllib.request.Request(BASE + path, headers={"User-Agent": "TopTenPercent-validation/1"})
-        with urllib.request.urlopen(request, timeout=30) as response:
-            raw = response.read()
-            payload = json.loads(raw)
-        observations[path] = {
-            "url": BASE + path,
-            "fetched_at": datetime.now(timezone.utc).isoformat(),
-            "sha256": hashlib.sha256(raw).hexdigest(),
-            "payload": payload,
-        }
-        return payload
+        observations[path] = fetch_observation(path)
+        return observations[path]["payload"]
 
     bootstrap = get("bootstrap-static/")
     selected = [p for p in bootstrap["elements"] if p["id"] in players]

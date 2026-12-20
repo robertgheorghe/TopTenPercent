@@ -108,3 +108,51 @@ class SquadSetupTests(APITestCase):
         snapshot["observations"]["bootstrap-static/"]["fetched_at"] = "2026-11-08T17:18:49+00:00"
         with self.assertRaisesMessage(CommandError, "already has a fixed catalog"):
             self.import_catalog(snapshot)
+
+    @patch("toptenpercent.squads.fetch_observation")
+    def test_price_refresh_updates_catalog_prices_and_preserves_saved_squad(self, fetch):
+        snapshot = official_snapshot()
+        self.import_catalog(snapshot)
+        saved = self.client.put(self.url, self.valid_squad(), format="json").json()
+        self.assertEqual(self.client.get(self.url).json()["catalog"]["market_prices"], {
+            "prices": {}, "checked_at": None,
+        })
+        observation = snapshot["observations"]["bootstrap-static/"]
+        observation["payload"]["elements"] = [
+            {"id": 1, "now_cost": 54},
+            {"id": 2, "now_cost": None},
+            {"id": 99, "now_cost": 50},
+        ]
+        fetch.return_value = observation
+        url = f"{self.url}prices/"
+        response = self.client.post(url, {"season": 2026}, format="json")
+        fetch.assert_called_once_with("bootstrap-static/", timeout=8)
+        self.assertEqual(response.status_code, 200, response.json())
+        last_success = {"prices": {"1": 54}, "checked_at": observation["fetched_at"]}
+        self.assertEqual(response.json(), last_success)
+
+        # A concurrent request that fetched earlier cannot overwrite this observation.
+        fetch.return_value = {**observation, "fetched_at": "2026-11-06T17:18:49+00:00"}
+        self.assertEqual(self.client.post(url, {"season": 2026}, format="json").json(), last_success)
+        data = self.client.get(self.url).json()
+        self.assertEqual(data["catalog"]["market_prices"], last_success)
+        self.assertEqual(data["squad"], saved)
+
+    @patch("toptenpercent.squads.fetch_observation")
+    def test_price_refresh_failure_retains_the_last_snapshot(self, fetch):
+        snapshot = official_snapshot()
+        self.import_catalog(snapshot)
+        observation = snapshot["observations"]["bootstrap-static/"]
+        fetch.return_value = observation
+        url = f"{self.url}prices/"
+        season = {"season": 2026}
+        last_success = self.client.post(url, season, format="json").json()
+
+        fetch.side_effect = TimeoutError
+        self.assertEqual(self.client.post(url, season, format="json").status_code, 502)
+        fetch.side_effect = None
+        observation["payload"]["elements"][0]["now_cost"] = 0
+        self.assertEqual(self.client.post(url, season, format="json").status_code, 502)
+        observation["payload"]["events"][0]["deadline_time"] = "2027-08-21T17:30:00Z"
+        self.assertEqual(self.client.post(url, season, format="json").status_code, 409)
+        self.assertEqual(self.client.get(self.url).json()["catalog"]["market_prices"], last_success)

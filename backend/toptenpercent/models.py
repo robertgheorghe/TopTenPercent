@@ -6,6 +6,8 @@ class PlayerCatalog(models.Model):
     first_deadline = models.DateTimeField()
     captured_at = models.DateTimeField()
     players = models.JSONField()
+    market_prices = models.JSONField(default=dict)
+    prices_checked_at = models.DateTimeField(null=True)
 
 
 class Squad(models.Model):

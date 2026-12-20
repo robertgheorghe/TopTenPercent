@@ -41,6 +41,9 @@ function SquadForm({ catalog, squad }) {
   const [active, setActive] = useState(null);
   const [bankEdit, setBankEdit] = useState(null);
   const [bankError, setBankError] = useState("");
+  const [marketPrices, setMarketPrices] = useState(catalog.market_prices);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState("");
   const bankButton = useRef(null);
   const bankInput = useRef(null);
   const restoreBankFocus = useRef(false);
@@ -54,6 +57,10 @@ function SquadForm({ catalog, squad }) {
   const captured = new Intl.DateTimeFormat("en-GB", {
     dateStyle: "medium", timeZone: "UTC",
   }).format(new Date(catalog.captured_at));
+  const checkedAt = marketPrices.checked_at;
+  const checkedLabel = checkedAt && new Intl.DateTimeFormat("en-GB", {
+    dateStyle: "medium", timeStyle: "short",
+  }).format(new Date(checkedAt));
 
   useLayoutEffect(() => {
     if (editingBank) {
@@ -91,6 +98,26 @@ function SquadForm({ catalog, squad }) {
     update({ ...draft, bank: toMillions(toTenths(bankEdit.trim())) });
     closeBankEditor();
     setNotice("Bank updated in your draft.");
+  }
+
+  async function refreshPrices() {
+    setRefreshing(true);
+    setRefreshError("");
+    try {
+      const response = await fetch("/api/squad/prices/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ season: catalog.season }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const data = await response.json();
+      if (response.ok) setMarketPrices(data);
+      else setRefreshError(data.detail || "Couldn’t refresh prices. Try again.");
+    } catch {
+      setRefreshError("Couldn’t refresh prices. Try again.");
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   async function save(event) {
@@ -145,7 +172,19 @@ function SquadForm({ catalog, squad }) {
   return (
     <>
       <div className="squad-summary">
-        <p className="catalog-date">{season} / Official FPL catalog, {captured}</p>
+        <div>
+          <p className="catalog-date">{season} / Official FPL catalog, {captured}</p>
+          <div className="squad-price-refresh">
+            <button type="button" onClick={refreshPrices} disabled={refreshing}>
+              {refreshing ? "Refreshing prices…" : "Refresh prices"}
+            </button>
+            <p className="catalog-date" role="status">
+              {checkedAt ? <>Prices last checked <time dateTime={checkedAt}>{checkedLabel}</time></>
+                : "Prices haven’t been checked yet"}
+            </p>
+          </div>
+          {refreshError && <p className="error" role="alert">{refreshError}</p>}
+        </div>
         <div className="squad-progress">
           <strong>{chosen.size} / {slots.length}</strong>
           <span>Players picked</span>
@@ -162,6 +201,7 @@ function SquadForm({ catalog, squad }) {
               players={catalog.players.filter(player =>
                 player.position === slots[active].position && !chosen.has(String(player.id)),
               )}
+              marketPrices={marketPrices.prices}
               amountError={amountError}
               onConfirm={pick => updatePick(active, pick)}
               onClose={closePicker}

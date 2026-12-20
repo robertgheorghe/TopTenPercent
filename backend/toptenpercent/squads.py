@@ -1,8 +1,13 @@
 from collections import Counter
+from datetime import datetime
+from http.client import HTTPException
 
+from django.db.models import Q
 from rest_framework.decorators import api_view, parser_classes
 from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
+
+from fpl.fetch import fetch_observation
 
 from .models import PlayerCatalog, Squad
 
@@ -19,6 +24,57 @@ def squad_payload(squad):
     return {"bank": squad.bank, "picks": squad.picks} if squad else None
 
 
+def market_price_payload(catalog):
+    checked_at = catalog.prices_checked_at
+    return {
+        "prices": catalog.market_prices,
+        "checked_at": checked_at.isoformat() if checked_at else None,
+    }
+
+
+@api_view(["POST"])
+@parser_classes([JSONParser])
+def refresh_prices(request):
+    data = request.data
+    if not isinstance(data, dict) or type(data.get("season")) is not int:
+        return Response({"detail": "Select a season from the catalog."}, status=400)
+    catalog = PlayerCatalog.objects.order_by("-season").first()
+    if catalog is None or catalog.season != data["season"]:
+        return Response({"detail": "The active season changed. Reload the page."}, status=409)
+
+    try:
+        observation = fetch_observation("bootstrap-static/", timeout=8)
+        bootstrap = observation["payload"]
+        first_deadline = datetime.fromisoformat(
+            next(event["deadline_time"] for event in bootstrap["events"] if event["id"] == 1)
+        )
+        if first_deadline.year != catalog.season:
+            return Response({"detail": "Official FPL prices are for a different season."}, status=409)
+        checked_at = datetime.fromisoformat(observation["fetched_at"])
+        prices = {}
+        seen = set()
+        catalog_ids = {player["id"] for player in catalog.players}
+        for element in bootstrap["elements"]:
+            player_id, price = element["id"], element.get("now_cost")
+            if not valid_amount(player_id, 1) or player_id in seen:
+                raise ValueError("Invalid or repeated player ID")
+            seen.add(player_id)
+            if price is not None and not valid_amount(price, 1):
+                raise ValueError("Invalid market price")
+            if player_id in catalog_ids and price is not None:
+                prices[str(player_id)] = price
+        if not prices:
+            raise ValueError("No market prices for this catalog")
+    except (OSError, HTTPException, KeyError, TypeError, ValueError, StopIteration):
+        return Response({"detail": "Couldn’t refresh prices from official FPL. Try again."}, status=502)
+
+    PlayerCatalog.objects.filter(pk=catalog.pk).filter(
+        Q(prices_checked_at__isnull=True) | Q(prices_checked_at__lt=checked_at)
+    ).update(market_prices=prices, prices_checked_at=checked_at)
+    catalog.refresh_from_db(fields=["market_prices", "prices_checked_at"])
+    return Response(market_price_payload(catalog))
+
+
 @api_view(["GET", "PUT"])
 @parser_classes([JSONParser])
 def squad_setup(request):
@@ -31,6 +87,7 @@ def squad_setup(request):
                 "season": catalog.season,
                 "captured_at": catalog.captured_at.isoformat(),
                 "players": catalog.players,
+                "market_prices": market_price_payload(catalog),
             },
             "squad": squad_payload(getattr(catalog, "squad", None)),
         })

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { toMillions } from "./prices.js";
 
 const mobilePicker = "(max-width: 44rem)";
 
@@ -6,7 +7,7 @@ function searchText(value) {
   return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 }
 
-export default function SquadPicker({ slot, current, players, onClose, onConfirm, amountError }) {
+export default function SquadPicker({ slot, current, players, marketPrices, onClose, onConfirm, amountError }) {
   const [query, setQuery] = useState("");
   const [entry, setEntry] = useState(null);
   const [error, setError] = useState("");
@@ -15,9 +16,11 @@ export default function SquadPicker({ slot, current, players, onClose, onConfirm
   const closeButton = useRef(null);
   const priceInput = useRef(null);
   const queryText = searchText(query.trim());
-  const results = players.filter(player =>
-    searchText([player.name, player.full_name, player.club].join(" ")).includes(queryText),
-  );
+  const results = players
+    .filter(player =>
+      searchText([player.name, player.full_name, player.club].join(" ")).includes(queryText),
+    )
+    .sort((a, b) => (marketPrices[b.id] ?? -1) - (marketPrices[a.id] ?? -1));
 
   useLayoutEffect(() => {
     const picker = dialog.current;
@@ -139,13 +142,19 @@ export default function SquadPicker({ slot, current, players, onClose, onConfirm
               value={query}
               onChange={event => setQuery(event.target.value)}
             />
-            <p role="status">{results.length} {results.length === 1 ? "player" : "players"}</p>
+            <div className="squad-result-heading">
+              <p role="status">{results.length} {results.length === 1 ? "player" : "players"}</p>
+              {results.length > 0 && <p>Market price</p>}
+            </div>
           </div>
           <div className="squad-results" key={queryText}>
             {results.length ? results.map(player => (
               <button key={player.id} type="button" className="squad-result" onClick={() => choose(player)}>
                 <span className="squad-club">{player.club}</span>
                 <strong title={player.full_name}>{player.name}</strong>
+                <span className="squad-market-price">
+                  {marketPrices[player.id] == null ? "Unavailable" : `£${toMillions(marketPrices[player.id])}m`}
+                </span>
               </button>
             )) : (
               <div className="squad-no-results">

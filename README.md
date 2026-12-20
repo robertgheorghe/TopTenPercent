@@ -34,7 +34,8 @@ with **Edit price** beside the current player. Fill all 15 slots and use
 **Set bank** to enter your cash in the bank. Use **Edit bank** for later
 changes. Choose **Apply** to update the balance in your draft, then **Save squad**
 to save your picks and balance. The saved squad opens automatically when you
-return to the page.
+return to the page. Select **Refresh prices** to check official FPL market
+prices for the player picker. The pitch still shows what you paid.
 
 ## Development
 
