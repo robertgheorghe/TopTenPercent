@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import TransferBudget from "./TransferBudget.jsx";
 import SquadSetup from "./SquadSetup.jsx";
 import "./styles.css";
 import "./squad.css";
@@ -34,7 +33,6 @@ function App() {
         <p role="status">{status}</p>
       </header>
       <SquadSetup />
-      <TransferBudget />
     </main>
   );
 }

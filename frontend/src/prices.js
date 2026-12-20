@@ -9,7 +9,3 @@ export function toMillions(tenths) {
   const digits = String(tenths).padStart(2, "0");
   return `${digits.slice(0, -1)}.${digits.slice(-1)}`;
 }
-
-export function formatPrice(tenths) {
-  return `£${toMillions(tenths)}m`;
-}

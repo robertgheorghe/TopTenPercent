@@ -28,9 +28,13 @@ cmd /c 'docker compose exec -T app python manage.py import_player_catalog < "dat
 ```
 
 Use the local snapshot at that path, or substitute another TopTenPercent
-snapshot. Reload the page, select your 15 players, and enter your purchase
-prices and bank in £ millions. Select **Save squad**. The saved squad opens
-automatically when you return to the page.
+snapshot. Reload the page and select a pitch slot to search for a player and
+enter what you paid in £ millions. A filled slot opens replacement search,
+with **Edit price** beside the current player. Fill all 15 slots and use
+**Set bank** to enter your cash in the bank. Use **Edit bank** for later
+changes. Choose **Apply** to update the balance in your draft, then **Save squad**
+to save your picks and balance. The saved squad opens automatically when you
+return to the page.
 
 ## Development
 

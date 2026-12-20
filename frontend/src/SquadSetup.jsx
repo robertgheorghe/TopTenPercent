@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import SquadPicker from "./SquadPicker.jsx";
 import { toMillions, toTenths } from "./prices.js";
 
 const groups = [
@@ -7,7 +8,6 @@ const groups = [
   { position: 3, label: "Midfielders", slot: "Midfielder", count: 5 },
   { position: 4, label: "Forwards", slot: "Forward", count: 3 },
 ];
-const columns = [groups.slice(0, 2), groups.slice(2)];
 const slots = groups.flatMap(({ position, slot, count }) =>
   Array.from({ length: count }, (_, index) => ({ position, name: `${slot} ${index + 1}` })),
 );
@@ -33,40 +33,36 @@ function amountError(value, minimum) {
     : "Enter a positive amount with up to one decimal place.";
 }
 
-function PriceInput({ id, label, value, minimum, onChange }) {
-  const [touched, setTouched] = useState(false);
-  const error = touched ? amountError(value, minimum) : "";
-  return (
-    <div className="squad-amount">
-      <label htmlFor={id}>{label}</label>
-      <input
-        id={id}
-        type="text"
-        inputMode="decimal"
-        autoComplete="off"
-        placeholder={minimum === 0 ? "0.0" : "5.0"}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        onBlur={() => setTouched(true)}
-        aria-invalid={Boolean(error)}
-        aria-describedby={error ? `${id}-error` : "squad-price-guide"}
-        required
-      />
-      {error && <p id={`${id}-error`} className="error">{error}</p>}
-    </div>
-  );
-}
-
 function SquadForm({ catalog, squad }) {
   const [draft, setDraft] = useState(() => draftFrom(squad));
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState(squad ? "Saved squad loaded." : "");
+  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const chosen = new Set(draft.picks.map((pick) => pick.player));
+  const [active, setActive] = useState(null);
+  const [bankEdit, setBankEdit] = useState(null);
+  const [bankError, setBankError] = useState("");
+  const bankButton = useRef(null);
+  const bankInput = useRef(null);
+  const restoreBankFocus = useRef(false);
+  const editingBank = bankEdit !== null;
+  const playersById = new Map(catalog.players.map(player => [String(player.id), player]));
+  const chosen = new Set(draft.picks.filter(pick => pick.player).map(pick => pick.player));
+  const activePick = active === null ? null : draft.picks[active];
+  const currentPlayer = activePick && playersById.get(activePick.player);
+  const nextOpen = draft.picks.findIndex(pick => !pick.player);
   const season = `${catalog.season}/${String(catalog.season + 1).slice(-2)}`;
   const captured = new Intl.DateTimeFormat("en-GB", {
     dateStyle: "medium", timeZone: "UTC",
   }).format(new Date(catalog.captured_at));
+
+  useLayoutEffect(() => {
+    if (editingBank) {
+      bankInput.current?.focus();
+    } else if (restoreBankFocus.current) {
+      bankButton.current?.focus();
+      restoreBankFocus.current = false;
+    }
+  }, [editingBank]);
 
   function update(nextDraft) {
     setDraft(nextDraft);
@@ -78,17 +74,38 @@ function SquadForm({ catalog, squad }) {
     update({ ...draft, picks: draft.picks.map((pick, i) => i === index ? { ...pick, ...changes } : pick) });
   }
 
+  function closeBankEditor() {
+    restoreBankFocus.current = true;
+    setBankEdit(null);
+    setBankError("");
+  }
+
+  function applyBank(event) {
+    event.preventDefault();
+    const invalid = amountError(bankEdit, 0);
+    if (invalid) {
+      setBankError(invalid);
+      bankInput.current?.focus();
+      return;
+    }
+    update({ ...draft, bank: toMillions(toTenths(bankEdit.trim())) });
+    closeBankEditor();
+    setNotice("Bank updated in your draft.");
+  }
+
   async function save(event) {
     event.preventDefault();
-    if (saving) return;
+    if (saving || active !== null) return;
     setNotice("");
     setError("");
-    const invalid = draft.picks.findIndex((pick) => amountError(pick.price, 1));
-    const invalidId = invalid >= 0 ? `squad-price-${invalid}`
-      : amountError(draft.bank, 0) ? "squad-bank" : "";
-    if (invalidId) {
-      event.currentTarget.ownerDocument.getElementById(invalidId).focus();
-      setError("Check the amounts before saving.");
+    if (nextOpen !== -1) {
+      setError(`Fill ${slots.length - chosen.size} more ${slots.length - chosen.size === 1 ? "slot" : "slots"} to save.`);
+      document.getElementById(`squad-slot-${nextOpen}`)?.focus();
+      return;
+    }
+    if (amountError(draft.bank, 0)) {
+      bankButton.current?.focus();
+      setError("Set the cash in the bank before saving.");
       return;
     }
 
@@ -120,71 +137,121 @@ function SquadForm({ catalog, squad }) {
     }
   }
 
+  function closePicker() {
+    setActive(null);
+    document.getElementById(`squad-slot-${active}`)?.focus({ preventScroll: true });
+  }
+
   return (
     <>
-      <p className="catalog-date">{season} · Official FPL catalog, {captured}</p>
-      <p id="squad-price-guide">All fields required. Use £m, with up to one decimal.</p>
-      <form onSubmit={save}>
-        <fieldset className="squad-fields" disabled={saving} aria-label="Squad picks and bank">
-          <div className="squad-grid">
-            {columns.map((column) => (
-              <div className="squad-column" key={column[0].position}>
-                {column.map(({ position, label }) => (
-                  <fieldset className="squad-group" key={position}>
-                    <legend>
-                      <span>{label}</span>
-                      <span className="squad-price-heading" aria-hidden="true">Paid (£m)</span>
-                    </legend>
-                    {slots.map((slot, index) => {
-                      if (slot.position !== position) return null;
-                      const pick = draft.picks[index];
-                      const playerId = `squad-player-${index}`;
-                      return (
-                        <div className="squad-row" key={slot.name}>
-                          <label className="visually-hidden" htmlFor={playerId}>{slot.name}</label>
-                          <select
-                            id={playerId}
-                            required
-                            value={pick.player}
-                            onChange={(event) => updatePick(index, { player: event.target.value, price: "" })}
-                          >
-                            <option value="">{slot.name}</option>
-                            {catalog.players.filter((player) => player.position === position).map((player) => {
-                              const id = String(player.id);
-                              return (
-                                <option key={id} value={id} title={player.full_name}
-                                  disabled={id !== pick.player && chosen.has(id)}>
-                                  {player.name} · {player.club}
-                                </option>
-                              );
-                            })}
-                          </select>
-                          <PriceInput
-                            key={pick.player}
-                            id={`squad-price-${index}`}
-                            label={`Purchase price for ${slot.name.toLowerCase()}`}
-                            minimum={1}
-                            value={pick.price}
-                            onChange={(price) => updatePick(index, { price })}
-                          />
-                        </div>
-                      );
-                    })}
-                  </fieldset>
-                ))}
-              </div>
+      <div className="squad-summary">
+        <p className="catalog-date">{season} / Official FPL catalog, {captured}</p>
+        <div className="squad-progress">
+          <strong>{chosen.size} / {slots.length}</strong>
+          <span>Players picked</span>
+          <progress max={slots.length} value={chosen.size} aria-label="Players picked" />
+        </div>
+      </div>
+      <div className="squad-workspace">
+        {active !== null && (
+          <div className="squad-picker-home">
+            <SquadPicker
+              key={active}
+              slot={slots[active]}
+              current={currentPlayer ? { player: currentPlayer, price: activePick.price } : null}
+              players={catalog.players.filter(player =>
+                player.position === slots[active].position && !chosen.has(String(player.id)),
+              )}
+              amountError={amountError}
+              onConfirm={pick => updatePick(active, pick)}
+              onClose={closePicker}
+            />
+          </div>
+        )}
+        <section className="squad-board" aria-labelledby="squad-pitch-title">
+          <header><h3 id="squad-pitch-title">Squad pitch</h3><span>Prices paid in £m</span></header>
+          <div className="squad-pitch">
+            <div className="squad-markings" aria-hidden="true"><i /><b /></div>
+            {groups.map(({ position, label, count }) => (
+              <section className="squad-position" key={position}>
+                <h4>{label}</h4>
+                <div className="squad-slots" style={{ "--squad-columns": count }}>
+                  {slots.map((slot, index) => {
+                    if (slot.position !== position) return null;
+                    const pick = draft.picks[index];
+                    const player = playersById.get(pick.player);
+                    const name = player?.name || (pick.player ? `Player ${pick.player}` : "Add player");
+                    const detail = pick.player ? `£${pick.price}m` : "Open slot";
+                    return (
+                      <button
+                        key={slot.name}
+                        id={`squad-slot-${index}`}
+                        type="button"
+                        className={pick.player ? "squad-slot" : "squad-slot squad-slot-empty"}
+                        aria-label={`${slot.name}, ${name}, ${detail}`}
+                        aria-expanded={index === active}
+                        aria-controls={index === active ? "squad-picker" : undefined}
+                        disabled={saving}
+                        onClick={() => setActive(index)}
+                      >
+                        <span className="squad-club" aria-hidden="true">{player?.club || "+"}</span>
+                        <strong title={name}>{name}</strong>
+                        <small>{detail}</small>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
             ))}
           </div>
-          <div className="squad-actions">
-            <div className="squad-bank">
-              <PriceInput id="squad-bank" label="Cash in the bank" minimum={0} value={draft.bank}
-                onChange={(bank) => update({ ...draft, bank })} />
-            </div>
-            <button type="submit" disabled={saving}>{saving ? "Saving squad…" : "Save squad"}</button>
-            <p className="squad-notice" role="status">{notice}</p>
-            {error && <p className="error" role="alert">{error}</p>}
-          </div>
-        </fieldset>
+        </section>
+      </div>
+      <form className="squad-actions" onSubmit={editingBank ? applyBank : save} noValidate>
+        <div className={editingBank ? "squad-bank squad-bank-edit" : "squad-bank"}>
+          {editingBank ? (
+            <>
+              <label htmlFor="squad-bank">Cash in the bank (£m)</label>
+              <div className="squad-bank-controls">
+                <input
+                  id="squad-bank"
+                  ref={bankInput}
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="0.0"
+                  value={bankEdit}
+                  aria-invalid={Boolean(bankError)}
+                  aria-describedby={bankError ? "squad-bank-error" : undefined}
+                  onChange={event => { setBankEdit(event.target.value); setBankError(""); }}
+                  required
+                />
+                <button className="squad-primary" type="submit">Apply</button>
+                <button type="button" onClick={closeBankEditor}>Cancel</button>
+              </div>
+              {bankError && <p id="squad-bank-error" className="error" role="alert">{bankError}</p>}
+            </>
+          ) : (
+            <>
+              <div className="squad-bank-balance">
+                <span>Cash in the bank</span>
+                <strong>{draft.bank ? `£${draft.bank}m` : "Not set"}</strong>
+              </div>
+              <button
+                ref={bankButton}
+                type="button"
+                disabled={saving || active !== null}
+                onClick={() => { setBankEdit(draft.bank); setError(""); setNotice(""); }}
+              >{draft.bank ? "Edit bank" : "Set bank"}</button>
+            </>
+          )}
+        </div>
+        {!editingBank && (
+          <button className="squad-primary" type="submit" disabled={saving || active !== null}>
+            {saving ? "Saving squad…" : "Save squad"}
+          </button>
+        )}
+        <p className="squad-notice" role="status" hidden={editingBank}>{notice}</p>
+        {error && <p className="error" role="alert">{error}</p>}
       </form>
     </>
   );
