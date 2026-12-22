@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import SquadPicker from "./SquadPicker.jsx";
-import { amountError, toMillions, toTenths } from "./prices.js";
+import { amountError, priceLabel, toMillions, toTenths, valuation } from "./prices.js";
 import { clubCounts, currentPlayers } from "./scouting.js";
 import { requestJSON } from "./api.js";
+import SquadDetails from "./SquadDetails.jsx";
 
 const groups = [
   { position: 1, label: "Goalkeepers", slot: "Goalkeeper", count: 2 },
@@ -54,6 +55,7 @@ function SquadForm({ catalog, squad }) {
   const counts = clubCounts(owned);
   const excess = [...new Set(owned.filter(player => counts.get(player.clubId) > 3).map(player => player.club))];
   const bank = draft.bank === "" ? null : toTenths(draft.bank);
+  const { sales, total, combined } = valuation(draft.picks, marketPrices.prices, bank);
   const nextOpen = draft.picks.findIndex(pick => !pick.player);
   const season = `${catalog.season}/${String(catalog.season + 1).slice(-2)}`;
   const captured = new Intl.DateTimeFormat("en-GB", {
@@ -204,11 +206,17 @@ function SquadForm({ catalog, squad }) {
           {marketPrices.provisional && <p className="catalog-date">Season stats may include provisional points.</p>}
           {refreshError && <p className="error" role="alert">{refreshError}</p>}
         </div>
-        <div className="squad-progress">
+        {nextOpen === -1 ? (
+          <dl className="squad-totals">
+            <div><dt>Squad sale</dt><dd>{priceLabel(total)}</dd></div>
+            <div><dt>Bank</dt><dd>{bank == null ? "Not set" : priceLabel(bank)}</dd></div>
+            <div><dt>Combined</dt><dd>{priceLabel(combined)}</dd></div>
+          </dl>
+        ) : <div className="squad-progress">
           <strong>{chosen.size} / {slots.length}</strong>
           <span>Players picked</span>
           <progress max={slots.length} value={chosen.size} aria-label="Players picked" />
-        </div>
+        </div>}
       </div>
       {excess.length > 0 && <div className="squad-warning">
         <p role="status">More than three players at {excess.join(", ")}. Your next transfer must fix this.</p>
@@ -338,6 +346,8 @@ function SquadForm({ catalog, squad }) {
         <p className="squad-notice" role="status" hidden={editingBank}>{notice}</p>
         {error && <p className="error" role="alert">{error}</p>}
       </form>
+      {chosen.size > 0 && <SquadDetails players={playersById} picks={draft.picks}
+        sales={sales} market={marketPrices.prices} />}
     </>
   );
 }

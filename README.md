@@ -38,6 +38,8 @@ and **Save squad**. **Refresh prices & stats** updates clubs and scouting for
 the imported players. Open a filled slot to search, sort and compare eligible
 replacements. **Show all** includes over-budget and unpriced options.
 **Apply to draft** previews the move. **Save squad** saves that draft locally.
+**Correct pick** fixes an entry without changing cash.
+**Player values** shows purchase, market and selling prices.
 
 ## Development
 

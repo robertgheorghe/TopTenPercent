@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { candidates, currentPlayers, shortlist, reviewAmounts, sameRevision } from "../src/scouting.js";
-import { amountError, toMillions, toTenths } from "../src/prices.js";
+import { amountError, toMillions, toTenths, valuation } from "../src/prices.js";
 
 const players = currentPlayers(["ARS", "ARS", "ARS", "EVE", "ARS", "FUL", "MCI", "BOU", "LIV"]
   .map((club, index) => ({
@@ -79,4 +79,16 @@ test("market revisions preserve precision across UTC formats", () => {
   assert.ok(sameRevision(stamp + "Z", stamp + "+00:00"));
   assert.ok(!sameRevision(stamp + "Z", "2026-12-21T00:00:00.123457Z"));
   assert.ok(!sameRevision(stamp + "Z", null));
+});
+
+test("manual correction permits any unowned player in the position without a bank", () => {
+  assert.deepEqual(ids(candidates(players, owned, 3, 4, true)), [5, 6, 7, 8]);
+});
+
+test("squad valuation rounds gains down, takes losses and avoids partial totals", () => {
+  const picks = [{ player: "1", price: "5.0" }, { player: "2", price: "5.3" }, { player: "3", price: "5.0" }];
+  const prices = { 1: 55, 2: 54, 3: 47 };
+  assert.deepEqual(valuation(picks, prices, 4), { sales: [52, 53, 47], total: 152, combined: 156 });
+  assert.equal(valuation(picks, prices, null).combined, null);
+  assert.deepEqual(valuation(picks, { 1: 55 }, 0), { sales: [52, null, null], total: null, combined: null });
 });

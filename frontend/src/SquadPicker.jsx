@@ -20,9 +20,10 @@ export default function SquadPicker({
   const [query, setQuery] = useState("");
   const [entry, setEntry] = useState(null);
   const [candidateId, setCandidateId] = useState(null);
+  const [correcting, setCorrecting] = useState(false);
   const candidate = players.find(player => player.id === candidateId);
-  const scouting = Boolean(current);
-  const manual = !current;
+  const scouting = Boolean(current && !correcting);
+  const manual = !current || correcting;
   const busy = saving || refreshing;
   const [weeks, setWeeks] = useState(6);
   const [stat, setStat] = useState("total_points");
@@ -162,6 +163,7 @@ export default function SquadPicker({
         <div>
           <h3 id="squad-picker-title">{slot.name}</h3>
           <p>{reviewing ? "Review replacement" : editing ? "Edit your pick"
+            : correcting ? "Correct pick · bank stays the same"
             : candidate ? "Compare players" : current ? "Find a replacement" : "Choose a player"}</p>
         </div>
         <button ref={closeButton} disabled={saving} type="button" onClick={close}>Back to pitch</button>
@@ -191,7 +193,7 @@ export default function SquadPicker({
           <div className="squad-price-actions">
             <button type="button" onClick={() => returnToList(entry.id)}>Back</button>
             <button className="squad-primary" type="submit">
-              {editing ? "Update price" : "Confirm pick"}
+              {editing ? "Update price" : correcting ? "Correct pick" : "Confirm pick"}
             </button>
           </div>
         </form>
@@ -210,6 +212,12 @@ export default function SquadPicker({
         />
       ) : (
         <>
+          {correcting && <div className="squad-current-pick">
+            <p>Replace {current.player.name} without changing cash or history.</p>
+            <button type="button" onClick={() => { setCorrecting(false); setQuery(""); search.current?.focus(); }}>
+              Cancel correction
+            </button>
+          </div>}
           {scouting && (
             <>
               <div className="squad-current-pick">
@@ -219,6 +227,9 @@ export default function SquadPicker({
                 </div>
                 <div className="pick-options">
                   <button type="button" onClick={() => choose(current.player, "price")}>Edit price</button>
+                  <button type="button" onClick={() => { setCorrecting(true); setQuery(""); search.current?.focus(); }}>
+                    Correct pick
+                  </button>
                 </div>
               </div>
               <div className="squad-replacement-budget">
