@@ -5,6 +5,7 @@ import sys
 from django.core.management.base import BaseCommand, CommandError
 
 from fpl.fetch import BASE
+from fpl.identity import by_id, club_names, text_field
 from toptenpercent.models import PlayerCatalog
 from toptenpercent.squads import POSITION_COUNTS
 
@@ -21,7 +22,7 @@ class Command(BaseCommand):
             captured_at = datetime.fromisoformat(observation["fetched_at"])
             bootstrap = observation["payload"]
             first_deadline = datetime.fromisoformat(
-                next(event["deadline_time"] for event in bootstrap["events"] if event["id"] == 1)
+                by_id(bootstrap["events"])[1]["deadline_time"]
             )
             season = first_deadline.year
             if (
@@ -30,26 +31,27 @@ class Command(BaseCommand):
             ):
                 raise ValueError("expected dated data with a matching season")
 
-            clubs = {club["id"]: club["short_name"] for club in bootstrap["teams"]}
+            clubs = club_names(bootstrap["teams"])
             players = {}
-            for element in bootstrap["elements"]:
-                player_id, position = element["id"], element["element_type"]
-                if (
-                    type(player_id) is not int or player_id <= 0 or player_id in players
-                    or type(position) is not int or position not in POSITION_COUNTS
-                ):
-                    raise ValueError("invalid or repeated player identity")
+            for player_id, element in by_id(bootstrap["elements"]).items():
+                position = element["element_type"]
+                if type(position) is not int or position not in POSITION_COUNTS:
+                    raise ValueError("invalid player position")
+                if type(element["team"]) is not int or element["team"] not in clubs:
+                    raise ValueError("invalid player club")
+                first = text_field(element["first_name"])
+                last = text_field(element["second_name"])
                 players[player_id] = {
                     "id": player_id,
-                    "name": element["web_name"],
-                    "full_name": f'{element["first_name"]} {element["second_name"]}',
+                    "name": text_field(element["web_name"]),
+                    "full_name": f"{first} {last}",
                     "position": position,
                     "club": clubs[element["team"]],
                 }
             for position, minimum in POSITION_COUNTS.items():
                 if sum(player["position"] == position for player in players.values()) < minimum:
                     raise ValueError("catalog cannot fill a 15-player squad")
-        except (KeyError, TypeError, ValueError, StopIteration) as error:
+        except (KeyError, TypeError, ValueError, AttributeError) as error:
             raise CommandError(f"Invalid official snapshot: {error}") from error
 
         ordered = sorted(players.values(), key=lambda player: (player["name"].casefold(), player["id"]))

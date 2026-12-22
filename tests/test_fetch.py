@@ -88,6 +88,11 @@ class CollectionTests(unittest.TestCase):
             fetch_snapshot(self.destination, **selection)
         self.assertFalse(self.destination.exists())
 
+    @patch("fpl.fetch.MAX_RESPONSE_BYTES", 64)
+    def test_oversize_response_is_rejected_before_storage(self):
+        self.reject("size limit")
+        self.assertEqual(self.requests, [("bootstrap-static/", 30)])
+
     def test_bounded_requests_and_lossless_saved_payloads_and_metadata(self):
         original = deepcopy(self.payloads)
         snapshot = fetch_snapshot(self.destination)

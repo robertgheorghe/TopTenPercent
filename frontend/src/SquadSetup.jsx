@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import SquadPicker from "./SquadPicker.jsx";
-import { toMillions, toTenths } from "./prices.js";
+import { amountError, toMillions, toTenths } from "./prices.js";
+import { clubCounts, currentPlayers } from "./scouting.js";
+import { requestJSON } from "./api.js";
 
 const groups = [
   { position: 1, label: "Goalkeepers", slot: "Goalkeeper", count: 2 },
@@ -11,7 +13,6 @@ const groups = [
 const slots = groups.flatMap(({ position, slot, count }) =>
   Array.from({ length: count }, (_, index) => ({ position, name: `${slot} ${index + 1}` })),
 );
-const maxAmount = 2_147_483_647;
 
 function draftFrom(squad) {
   return {
@@ -25,16 +26,12 @@ function draftFrom(squad) {
   };
 }
 
-function amountError(value, minimum) {
-  const amount = toTenths(value.trim());
-  if (Number.isInteger(amount) && amount >= minimum && amount <= maxAmount) return "";
-  return minimum === 0
-    ? "Enter zero or a positive amount with up to one decimal place."
-    : "Enter a positive amount with up to one decimal place.";
-}
-
 function SquadForm({ catalog, squad }) {
   const [draft, setDraft] = useState(() => draftFrom(squad));
+  const [saved, setSaved] = useState(squad);
+  const [dirty, setDirty] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
+  const [confirmExcess, setConfirmExcess] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -48,19 +45,15 @@ function SquadForm({ catalog, squad }) {
   const bankInput = useRef(null);
   const restoreBankFocus = useRef(false);
   const editingBank = bankEdit !== null;
-  const playersById = new Map(catalog.players.map(player => [String(player.id), player]));
+  const players = currentPlayers(catalog.players, marketPrices.teams);
+  const playersById = new Map(players.map(player => [String(player.id), player]));
   const chosen = new Set(draft.picks.filter(pick => pick.player).map(pick => pick.player));
   const activePick = active === null ? null : draft.picks[active];
   const currentPlayer = activePick && playersById.get(activePick.player);
-  const remainingClubs = new Map();
-  if (currentPlayer) {
-    draft.picks.forEach((pick, index) => {
-      const club = playersById.get(pick.player)?.club;
-      if (index !== active && club) {
-        remainingClubs.set(club, (remainingClubs.get(club) ?? 0) + 1);
-      }
-    });
-  }
+  const owned = draft.picks.map(pick => playersById.get(pick.player)).filter(Boolean);
+  const counts = clubCounts(owned);
+  const excess = [...new Set(owned.filter(player => counts.get(player.clubId) > 3).map(player => player.club))];
+  const bank = draft.bank === "" ? null : toTenths(draft.bank);
   const nextOpen = draft.picks.findIndex(pick => !pick.player);
   const season = `${catalog.season}/${String(catalog.season + 1).slice(-2)}`;
   const captured = new Intl.DateTimeFormat("en-GB", {
@@ -82,6 +75,9 @@ function SquadForm({ catalog, squad }) {
 
   function update(nextDraft) {
     setDraft(nextDraft);
+    setDirty(true);
+    setDiscarding(false);
+    setConfirmExcess(false);
     setNotice("");
     setError("");
   }
@@ -117,25 +113,48 @@ function SquadForm({ catalog, squad }) {
     setRefreshing(true);
     setRefreshError("");
     try {
-      const response = await fetch("/api/squad/prices/", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ season: catalog.season }),
-        signal: AbortSignal.timeout(75000),
+      const data = await requestJSON("/api/squad/prices/", {
+        method: "POST", body: { season: catalog.season }, timeout: 75000,
       });
-      const data = await response.json();
-      if (response.ok) setMarketPrices(data);
-      else setRefreshError(data.detail || "Couldn’t refresh prices and stats. Try again.");
-    } catch {
-      setRefreshError("Couldn’t refresh prices and stats. Try again.");
+      setMarketPrices(data);
+      setConfirmExcess(false);
+      if (dirty) setNotice("FPL updated. Review your draft prices and bank before saving.");
+    } catch (failure) {
+      setRefreshError((failure.detail || "Couldn’t refresh prices and stats. Try again.") +
+        (checkedAt ? " Showing the previous check." : " No data has been saved."));
     } finally {
       setRefreshing(false);
     }
   }
 
+  async function persist() {
+    setSaving(true);
+    setNotice("");
+    setError("");
+    try {
+      const data = await requestJSON("/api/squad/", {
+        method: "PUT",
+        body: {
+          season: catalog.season, revision: saved?.revision ?? 0, checked_at: checkedAt,
+          bank, confirm_existing_excess: confirmExcess,
+          picks: draft.picks.map(({ player, price }) => ({
+            player_id: Number(player), purchase_price: toTenths(price),
+          })),
+        },
+      });
+      setSaved(data);
+      setDraft(draftFrom(data));
+      setDirty(false);
+      setConfirmExcess(false);
+      setNotice("Squad saved.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function save(event) {
     event.preventDefault();
-    if (saving || active !== null) return;
+    if (saving || refreshing || active !== null) return;
     setNotice("");
     setError("");
     if (nextOpen !== -1) {
@@ -149,31 +168,14 @@ function SquadForm({ catalog, squad }) {
       return;
     }
 
-    setSaving(true);
+    if (excess.length && !confirmExcess) {
+      setError("Check the club limit warning before saving.");
+      return;
+    }
     try {
-      const response = await fetch("/api/squad/", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          season: catalog.season,
-          bank: toTenths(draft.bank.trim()),
-          picks: draft.picks.map(({ player, price }) => ({
-            player_id: Number(player), purchase_price: toTenths(price.trim()),
-          })),
-        }),
-        signal: AbortSignal.timeout(10000),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        setError(data.detail || "Couldn’t save the squad. Try again.");
-        return;
-      }
-      setDraft(draftFrom(data));
-      setNotice("Squad saved.");
-    } catch {
-      setError("Couldn’t confirm the save. Try again.");
-    } finally {
-      setSaving(false);
+      await persist();
+    } catch (failure) {
+      setError(failure.detail || "Couldn’t confirm the save. Reload to check the saved squad.");
     }
   }
 
@@ -188,7 +190,7 @@ function SquadForm({ catalog, squad }) {
         <div>
           <p className="catalog-date">{season} / Official FPL catalog, {captured}</p>
           <div className="squad-price-refresh">
-            <button type="button" onClick={refreshPrices} disabled={refreshing}>
+            <button type="button" onClick={refreshPrices} disabled={refreshing || saving}>
               {refreshing ? "Refreshing prices and stats…" : "Refresh prices & stats"}
             </button>
             <p className="catalog-date" role="status">
@@ -196,6 +198,9 @@ function SquadForm({ catalog, squad }) {
                 : "Prices haven’t been checked yet"}
             </p>
           </div>
+          {!marketPrices.verified && <p className="catalog-date">
+            Using catalog clubs. Refresh to verify clubs, results and fixtures.
+          </p>}
           {marketPrices.provisional && <p className="catalog-date">Season stats may include provisional points.</p>}
           {refreshError && <p className="error" role="alert">{refreshError}</p>}
         </div>
@@ -205,6 +210,30 @@ function SquadForm({ catalog, squad }) {
           <progress max={slots.length} value={chosen.size} aria-label="Players picked" />
         </div>
       </div>
+      {excess.length > 0 && <div className="squad-warning">
+        <p role="status">More than three players at {excess.join(", ")}. Your next transfer must fix this.</p>
+        {dirty && <label><input type="checkbox" checked={confirmExcess}
+          onChange={event => setConfirmExcess(event.target.checked)} />
+          This is my existing FPL squad, including the extra player.
+        </label>}
+      </div>}
+      <div className="squad-tools">
+        <strong role="status">{dirty ? "Unsaved draft" : saved ? "Saved squad" : "Set up your squad"}</strong>
+        {dirty && saved && active === null && !editingBank && !saving && (
+          discarding ? <>
+            <span>Discard all unsaved picks and bank changes?</span>
+            <button type="button" onClick={() => {
+              setDraft(draftFrom(saved));
+              setDirty(false);
+              setDiscarding(false);
+              setConfirmExcess(false);
+              setError("");
+              setNotice("Returned to your saved squad.");
+            }}>Discard changes</button>
+            <button type="button" onClick={() => setDiscarding(false)}>Keep draft</button>
+          </> : <button type="button" onClick={() => setDiscarding(true)}>Discard draft</button>
+        )}
+      </div>
       <div className="squad-workspace">
         {active !== null && (
           <div className="squad-picker-home">
@@ -213,14 +242,12 @@ function SquadForm({ catalog, squad }) {
               season={catalog.season}
               slot={slots[active]}
               current={currentPlayer ? { player: currentPlayer, price: activePick.price } : null}
-              bank={draft.bank === "" ? null : toTenths(draft.bank)}
-              players={catalog.players.filter(player =>
-                player.position === slots[active].position &&
-                !chosen.has(String(player.id)) &&
-                (remainingClubs.get(player.club) ?? 0) < 3,
-              )}
+              bank={bank}
+              players={players}
+              owned={owned}
               marketData={marketPrices}
-              amountError={amountError}
+              saving={saving}
+              refreshing={refreshing}
               onConfirm={(pick, bankAfter) => updatePick(active, pick, bankAfter)}
               onClose={closePicker}
             />
@@ -246,7 +273,7 @@ function SquadForm({ catalog, squad }) {
                         id={`squad-slot-${index}`}
                         type="button"
                         className={pick.player ? "squad-slot" : "squad-slot squad-slot-empty"}
-                        aria-label={`${slot.name}, ${name}, ${detail}`}
+                        aria-label={`${slot.name}, ${player ? player.full_name + ", " + player.club : name}, ${detail}`}
                         aria-expanded={index === active}
                         aria-controls={index === active ? "squad-picker" : undefined}
                         disabled={saving || editingBank}
@@ -304,7 +331,7 @@ function SquadForm({ catalog, squad }) {
           )}
         </div>
         {!editingBank && (
-          <button className="squad-primary" type="submit" disabled={saving || active !== null}>
+          <button className="squad-primary" type="submit" disabled={saving || refreshing || active !== null || (!dirty && Boolean(saved))}>
             {saving ? "Saving squad…" : "Save squad"}
           </button>
         )}
@@ -324,11 +351,8 @@ export default function SquadSetup() {
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch("/api/squad/", {
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
-        });
-        if (!response.ok) throw new Error("Squad load failed");
-        setResult(await response.json());
+        const data = await requestJSON("/api/squad/", { signal: controller.signal });
+        if (!controller.signal.aborted) setResult(data);
       } catch {
         if (!controller.signal.aborted) setFailed(true);
       }
@@ -338,7 +362,7 @@ export default function SquadSetup() {
   }, [attempt]);
 
   return (
-    <section className="calculator squad-setup" aria-labelledby="squad-heading">
+    <section className="squad-setup" aria-labelledby="squad-heading">
       <h2 id="squad-heading">Your squad</h2>
       {failed ? (
         <>

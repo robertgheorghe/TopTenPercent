@@ -17,13 +17,16 @@ def official_snapshot():
             "url": BASE + "bootstrap-static/",
             "fetched_at": "2026-11-07T17:18:49+00:00",
             "payload": {
-                "events": [{"id": 1, "deadline_time": "2026-08-21T17:30:00Z"}],
-                "teams": [{"id": 1, "short_name": "ARS"}],
+                "events": [{"id": gw, "deadline_time": f"2026-08-{gw + 20:02}T17:30:00Z",
+                            "finished": False, "data_checked": False} for gw in range(1, 11)],
+                "teams": [{"id": i, "short_name": code} for i, code in
+                          enumerate(("ARS", "CHE", "EVE", "FUL", "BOU", "MCI"), 1)],
                 "elements": [
                     {
                         "id": index, "web_name": f"Player {index}", "first_name": "Test",
                         "second_name": f"Player {index}", "element_type": position,
-                        "team": 1, "now_cost": 80,
+                        "team": (index - 1) % 6 + 1, "now_cost": 80, "minutes": 0,
+                        "total_points": 0, "selected_by_percent": "0.0",
                     }
                     for index, position in enumerate(positions, start=1)
                 ],
@@ -40,7 +43,12 @@ def official_refresh(observation):
             return {"payload": [{
                 "id": 10, "event": 1, "team_h": 1, "team_a": 2,
                 "started": True, "finished": True, "kickoff_time": "2026-08-21T19:00:00Z",
-            }]}
+            }, *[
+                {"id": 100 + home * 10 + away, "event": 2, "team_h": home, "team_a": away,
+                 "started": False, "finished": False}
+                for home in range(1, 7) for away in range(1, 7)
+                if home != away and (home, away) != (1, 2)
+            ]]}
         if path == "event/1/live/":
             return {"payload": {"elements": [{
                 "id": 1, "stats": {"minutes": 60, "total_points": 6},
@@ -48,10 +56,16 @@ def official_refresh(observation):
                     {"identifier": "minutes", "value": 60, "points": 2},
                     {"identifier": "clean_sheets", "value": 1, "points": 4},
                 ]}],
-            }]}}
+            }, *[
+                {"id": pid, "stats": {"minutes": 0, "total_points": 0},
+                 "explain": [{"fixture": 10, "stats": [
+                     {"identifier": "minutes", "value": 0, "points": 0},
+                 ]}] if pid in (7, 8, 13, 14) else []}
+                for pid in range(3, 17)
+            ]]}}
         raise AssertionError(f"Unexpected official endpoint {path}")
     observation["payload"]["events"][0].update(finished=True, data_checked=True)
-    observation["payload"]["teams"].append({"id": 2, "short_name": "CHE"})
+    observation["payload"]["elements"][0].update(minutes=60, total_points=6)
     return fetch
 
 
@@ -65,7 +79,7 @@ class SquadSetupTests(APITestCase):
     def valid_squad(self):
         return {
             "season": 2026,
-            "bank": 0,
+            "bank": 0, "revision": 0,
             "picks": [{"player_id": index, "purchase_price": 51} for index in range(1, 16)],
         }
 
@@ -84,16 +98,17 @@ class SquadSetupTests(APITestCase):
         initial = self.valid_squad()
         saved = self.client.put(self.url, initial, format="json")
         self.assertEqual(saved.status_code, 200, saved.json())
-        self.assertEqual(saved.json(), {"bank": 0, "picks": initial["picks"]})
+        self.assertEqual(saved.json(), {"bank": 0, "picks": initial["picks"], "revision": 1})
         self.assertEqual(self.client.get(self.url).json()["squad"], saved.json())
 
+        initial["revision"] = 1
         initial["bank"] = 4
         initial["picks"][0]["purchase_price"] = 1
         initial["picks"][-1] = {"player_id": 16, "purchase_price": 49}
         edited = self.client.put(self.url, initial, format="json")
         self.assertEqual(edited.status_code, 200, edited.json())
         self.import_catalog(snapshot)
-        self.assertEqual(self.client.get(self.url).json()["squad"], {"bank": 4, "picks": initial["picks"]})
+        self.assertEqual(self.client.get(self.url).json()["squad"], {"bank": 4, "picks": initial["picks"], "revision": 2})
         self.assertEqual(Squad.objects.count(), 1)
         self.assertEqual(PlayerCatalog.objects.get().players, data["catalog"]["players"])
 
@@ -118,7 +133,7 @@ class SquadSetupTests(APITestCase):
 
         for status, changes in cases:
             with self.subTest(changes=changes):
-                response = self.client.put(self.url, {**self.valid_squad(), **changes}, format="json")
+                response = self.client.put(self.url, {**self.valid_squad(), "revision": 1, **changes}, format="json")
                 self.assertEqual(response.status_code, status, response.json())
                 self.assertEqual(self.client.get(self.url).json()["squad"], baseline)
 
@@ -132,21 +147,20 @@ class SquadSetupTests(APITestCase):
         with self.assertRaisesMessage(CommandError, "already has a fixed catalog"):
             self.import_catalog(snapshot)
 
-    @patch("toptenpercent.squads.fetch_observation")
+    @patch("toptenpercent.market.fetch_observation")
     def test_price_refresh_updates_catalog_prices_and_preserves_saved_squad(self, fetch):
         snapshot = official_snapshot()
         self.import_catalog(snapshot)
         saved = self.client.put(self.url, self.valid_squad(), format="json").json()
         self.assertEqual(self.client.get(self.url).json()["catalog"]["market_prices"], {
             "prices": {}, "checked_at": None, "stats": {}, "provisional": False,
+            "teams": {}, "verified": False,
         })
         observation = snapshot["observations"]["bootstrap-static/"]
-        observation["payload"]["elements"] = [
-            {"id": 1, "now_cost": 54, "team": 1, "minutes": 60,
-             "total_points": 6, "selected_by_percent": "12.7"},
-            {"id": 2, "now_cost": None},
-            {"id": 99, "now_cost": 50},
-        ]
+        elements = observation["payload"]["elements"]
+        elements[0].update(now_cost=54, selected_by_percent="12.7")
+        elements[1]["now_cost"] = None
+        elements.append({"id": 99, "now_cost": 50})
         fetch.side_effect = official_refresh(observation)
         url = f"{self.url}prices/"
         response = self.client.post(url, {"season": 2026}, format="json")
@@ -155,10 +169,14 @@ class SquadSetupTests(APITestCase):
         ])
         self.assertEqual(response.status_code, 200, response.json())
         last_success = response.json()
-        self.assertEqual(last_success["prices"], {"1": 54})
+        self.assertEqual(last_success["prices"]["1"], 54)
+        self.assertEqual(len(last_success["prices"]), 15)
+        self.assertNotIn("2", last_success["prices"])
+        self.assertNotIn("99", last_success["prices"])
         self.assertEqual(last_success["checked_at"], observation["fetched_at"])
         self.assertEqual(last_success["stats"]["1"], {
             "total_points": 6, "points_per_game": 6, "form": 6, "ownership": 12.7,
+            "appearances": 1, "unreconciled": False,
         })
 
         # A concurrent request that fetched earlier cannot overwrite this observation.
@@ -178,7 +196,7 @@ class SquadSetupTests(APITestCase):
         self.assertEqual(current["recent"][0]["matches"][0]["id"], 10)
         self.assertIsNone(candidate["total"])
 
-    @patch("toptenpercent.squads.fetch_observation")
+    @patch("toptenpercent.market.fetch_observation")
     def test_price_refresh_failure_retains_the_last_snapshot(self, fetch):
         snapshot = official_snapshot()
         self.import_catalog(snapshot)
@@ -196,6 +214,11 @@ class SquadSetupTests(APITestCase):
                 raise TimeoutError
             return fetch_data(path, timeout=timeout)
 
+        missing = observation["payload"]["elements"].pop()
+        incomplete = self.client.post(url, season, format="json")
+        self.assertEqual(incomplete.status_code, 502)
+        self.assertIn("Missing players", incomplete.json()["detail"])
+        observation["payload"]["elements"].append(missing)
         observation["payload"]["elements"][0]["now_cost"] = 55
         fetch.side_effect = fixture_failure
         self.assertEqual(self.client.post(url, season, format="json").status_code, 502)
@@ -205,6 +228,48 @@ class SquadSetupTests(APITestCase):
         observation["payload"]["events"][0]["deadline_time"] = "2027-08-21T17:30:00Z"
         self.assertEqual(self.client.post(url, season, format="json").status_code, 409)
         self.assertEqual(self.client.get(self.url).json()["catalog"]["market_prices"], last_success)
+
+    def test_import_rejects_invalid_clubs_and_names(self):
+        for change in ({"team": True}, {"team": 45}, {"web_name": None}, {"second_name": " "}):
+            snapshot = official_snapshot()
+            snapshot["observations"]["bootstrap-static/"]["payload"]["elements"][0].update(change)
+            with self.subTest(change=change), self.assertRaises(CommandError):
+                self.import_catalog(snapshot)
+        self.assertFalse(PlayerCatalog.objects.exists())
+
+    def save_start(self):
+        self.import_catalog(official_snapshot())
+        first = {**self.valid_squad(), "bank": 4}
+        self.assertEqual(self.client.put(self.url, first, format="json").status_code, 200)
+
+    def test_stale_tab_cannot_replace_the_saved_squad(self):
+        self.save_start()
+        for revision in (0, 2, True):
+            response = self.client.put(self.url, {**self.valid_squad(), "revision": revision}, format="json")
+            self.assertEqual(response.status_code, 409)
+        self.assertEqual(self.client.get(self.url).json()["squad"]["bank"], 4)
+
+    @patch("toptenpercent.market.fetch_observation")
+    def test_new_club_must_be_resolved_even_for_unrelated_swap(self, fetch):
+        self.save_start()
+        observation = official_snapshot()["observations"]["bootstrap-static/"]
+        # The fourth player at ARS was originally at CHE.
+        observation["payload"]["elements"][1]["team"] = 1
+        fetch.side_effect = official_refresh(observation)
+        prices = self.client.post(self.url + "prices/", {"season": 2026}, format="json").json()
+        self.assertEqual(prices["teams"]["2"], {"id": 1, "name": "ARS"})
+        manual = {**self.valid_squad(), "revision": 1, "checked_at": prices["checked_at"]}
+        self.assertEqual(self.client.put(self.url, manual, format="json").status_code, 400)
+        manual["confirm_existing_excess"] = True
+        self.assertEqual(self.client.put(self.url, manual, format="json").status_code, 200)
+
+    def test_refresh_lock_rejects_overlapping_work(self):
+        from .market import refresh_lock
+        self.import_catalog(official_snapshot())
+        with refresh_lock, patch("toptenpercent.market.fetch_observation") as fetch:
+            result = self.client.post(self.url + "prices/", {"season": 2026}, format="json")
+            self.assertEqual(result.status_code, 409)
+            fetch.assert_not_called()
 
     def test_comparison_validates_season_position_and_range_before_refresh(self):
         self.import_catalog(official_snapshot())

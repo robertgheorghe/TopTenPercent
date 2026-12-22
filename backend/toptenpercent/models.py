@@ -17,3 +17,4 @@ class Squad(models.Model):
     )
     bank = models.PositiveIntegerField()
     picks = models.JSONField()
+    revision = models.PositiveIntegerField(default=1)

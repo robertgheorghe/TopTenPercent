@@ -25,6 +25,18 @@ class TransferBudgetAPITests(APISimpleTestCase):
                 })
                 self.assertTrue(all(type(value) is int for value in response.json().values()))
 
+    def test_local_browser_boundary(self):
+        self.assertEqual(self.client.get(self.url, HTTP_HOST="untrusted.invalid").status_code, 400)
+        for origin in ("https://untrusted.invalid", "http://localhost:9999", "null"):
+            response = self.client.post(self.url, self.valid, format="json",
+                                        HTTP_HOST="localhost:4000", HTTP_ORIGIN=origin)
+            self.assertEqual(response.status_code, 403)
+        local = self.client.post(self.url, self.valid, format="json",
+                                 HTTP_HOST="localhost:4000", HTTP_ORIGIN="http://localhost:4000")
+        self.assertEqual(local.status_code, 200)
+        self.assertEqual(local["Cache-Control"], "no-store")
+        self.assertEqual(local["X-Frame-Options"], "DENY")
+
     def test_each_field_is_required(self):
         for field in self.valid:
             with self.subTest(field=field):
@@ -36,7 +48,7 @@ class TransferBudgetAPITests(APISimpleTestCase):
 
     def test_invalid_amounts_return_field_errors_without_coercion(self):
         for field in self.valid:
-            invalid_values = [None, -1, True, False, 50.0, 5.4, "50", "", [], {}]
+            invalid_values = [None, -1, True, False, 50.0, 5.4, "50", "", [], {}, 2**31]
             if field != "bank":
                 invalid_values.append(0)
             for value in invalid_values:

@@ -5,7 +5,8 @@ from django.views.static import serve
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from .squads import player_comparison, refresh_prices, squad_setup
+from .market import player_comparison, refresh_prices
+from .squads import squad_setup
 from .transfers import transfer_budget
 
 

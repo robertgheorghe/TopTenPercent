@@ -1,6 +1,9 @@
 """Pure single-transfer calculations in integer GBP 0.1m units (50 = GBP 5.0m)."""
 
 
+MAX_AMOUNT = 2_147_483_647
+
+
 def _validate_amount(name, value, minimum):
     if type(value) is not int or value < minimum:
         qualifier = "positive" if minimum == 1 else "non-negative"

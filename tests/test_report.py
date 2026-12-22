@@ -89,6 +89,13 @@ def make_snapshot():
 
 
 class ReconciliationTests(unittest.TestCase):
+    def test_duplicate_live_identity_is_rejected(self):
+        snapshot = make_snapshot()
+        rows = snapshot["observations"]["event/1/live/"]["payload"]["elements"]
+        rows.insert(0, {"id": rows[0]["id"], "stats": {"total_points": 99}})
+        with self.assertRaisesRegex(ValueError, "repeated official ID"):
+            reconcile(snapshot)
+
     def setUp(self):
         self.snapshot = make_snapshot()
 

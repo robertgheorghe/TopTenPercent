@@ -1,15 +1,11 @@
 import { useEffect, useState } from "react";
+import { requestJSON } from "./api.js";
 
 export default function useReplacementBudget(purchasePrice, currentPrice, bank) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState(null);
-  const body = purchasePrice == null || currentPrice == null ? null : JSON.stringify({
-    purchase_price: purchasePrice,
-    current_price: currentPrice,
-    // A missing bank still allows the sale price to be calculated.
-    bank: bank ?? 0,
-  });
-  const requestKey = body === null ? null : `${attempt}:${body}`;
+  const requestKey = purchasePrice == null || currentPrice == null
+    ? null : `${attempt}:${purchasePrice}:${currentPrice}:${bank}`;
 
   useEffect(() => {
     if (requestKey === null) return;
@@ -17,14 +13,11 @@ export default function useReplacementBudget(purchasePrice, currentPrice, bank) 
 
     async function load() {
       try {
-        const response = await fetch("/api/transfer-budget/", {
+        const data = await requestJSON("/api/transfer-budget/", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body,
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
+          body: { purchase_price: purchasePrice, current_price: currentPrice, bank: bank ?? 0 },
+          signal: controller.signal,
         });
-        if (!response.ok) throw new Error("Budget request failed");
-        const data = await response.json();
         if (!controller.signal.aborted) setResult({ requestKey, data });
       } catch {
         if (!controller.signal.aborted) setResult({ requestKey, error: true });
@@ -33,7 +26,7 @@ export default function useReplacementBudget(purchasePrice, currentPrice, bank) 
 
     load();
     return () => controller.abort();
-  }, [body, requestKey]);
+  }, [purchasePrice, currentPrice, bank, requestKey]);
 
   const current = requestKey !== null && result?.requestKey === requestKey ? result : null;
   return {

@@ -6,13 +6,18 @@ import json
 from pathlib import Path
 import urllib.request
 
+from .identity import by_id
+
+MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 BASE = "https://fantasy.premierleague.com/api/"
 
 
 def fetch_observation(path, *, timeout=30):
     request = urllib.request.Request(BASE + path, headers={"User-Agent": "TopTenPercent-validation/1"})
     with urllib.request.urlopen(request, timeout=timeout) as response:
-        raw = response.read()
+        raw = response.read(MAX_RESPONSE_BYTES + 1)
+        if len(raw) > MAX_RESPONSE_BYTES:
+            raise ValueError("Official response exceeds the size limit")
     return {
         "url": BASE + path,
         "fetched_at": datetime.now(timezone.utc).isoformat(),
@@ -38,10 +43,10 @@ def fetch_snapshot(destination, players=(1, 4, 12, 411), gameweeks=(1, 2)):
         return observations[path]["payload"]
 
     bootstrap = get("bootstrap-static/")
-    selected = [p for p in bootstrap["elements"] if p["id"] in players]
+    selected = [p for pid, p in by_id(bootstrap["elements"]).items() if pid in players]
     if len(selected) != 4 or {p["element_type"] for p in selected} != {1, 2, 3, 4}:
         raise ValueError("Players must exist and cover GKP, DEF, MID and FWD")
-    events = {e["id"]: e for e in bootstrap["events"]}
+    events = by_id(bootstrap["events"])
     for gw in gameweeks:
         event = events.get(gw, {})
         if not (event.get("finished") is True and event.get("data_checked") is True):
@@ -49,7 +54,8 @@ def fetch_snapshot(destination, players=(1, 4, 12, 411), gameweeks=(1, 2)):
         fixtures = get(f"fixtures/?event={gw}")
         if any(fixture.get("finished") is not True for fixture in fixtures):
             raise ValueError(f"GW{gw} has a fixture that is not completed")
-        get(f"event/{gw}/live/")
+        by_id(fixtures)
+        by_id(get(f"event/{gw}/live/")["elements"])
     for player in players:
         history = get(f"element-summary/{player}/")["history"]
         for gw in gameweeks:

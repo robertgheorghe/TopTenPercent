@@ -1,19 +1,18 @@
 from collections import Counter
-from http.client import HTTPException
 
-from django.db.models import Q
+from django.db import transaction
+from django.db.models import F
 from rest_framework.decorators import api_view, parser_classes
 from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
 
-from fpl.fetch import fetch_observation
-from fpl.scouting import SeasonMismatch, collect_scouting, compare_player
+from fpl.transfers import MAX_AMOUNT
 
+from .market import market_price_payload, market_revision
 from .models import PlayerCatalog, Squad
 
 
 POSITION_COUNTS = {1: 2, 2: 5, 3: 5, 4: 3}
-MAX_AMOUNT = 2_147_483_647
 
 
 def valid_amount(value, minimum):
@@ -21,73 +20,45 @@ def valid_amount(value, minimum):
 
 
 def squad_payload(squad):
-    return {"bank": squad.bank, "picks": squad.picks} if squad else None
-
-
-def market_price_payload(catalog):
-    checked_at = catalog.prices_checked_at
+    if not squad:
+        return None
     return {
-        "prices": catalog.market_prices,
-        "checked_at": checked_at.isoformat() if checked_at else None,
-        "stats": catalog.scouting.get("stats", {}),
-        "provisional": catalog.scouting.get("provisional", False),
+        "bank": squad.bank, "picks": squad.picks, "revision": squad.revision,
     }
 
 
-@api_view(["POST"])
-@parser_classes([JSONParser])
-def refresh_prices(request):
-    data = request.data
+def over_limit(catalog, ids):
+    # Older catalogs only have a unique club code. A verified refresh supplies
+    # the current numeric club of every catalog player in a single revision.
+    teams = catalog.current_teams
+    clubs = {p["id"]: teams[str(p["id"])]["id"] if teams else p["club"]
+             for p in catalog.players}
+    return any(count > 3 for count in Counter(clubs[pid] for pid in ids).values())
+
+
+def locked_squad(data):
+    # Lock the season even on first save, when the squad row doesn't exist yet.
     if not isinstance(data, dict) or type(data.get("season")) is not int:
-        return Response({"detail": "Select a season from the catalog."}, status=400)
-    catalog = PlayerCatalog.objects.order_by("-season").first()
+        return None, None, Response({"detail": "Select a season from the catalog."}, status=400)
+    catalog = (PlayerCatalog.objects.select_for_update().defer("scouting", "market_prices")
+               .annotate(current_teams=F("scouting__teams")).order_by("-season").first())
     if catalog is None or catalog.season != data["season"]:
-        return Response({"detail": "The active season changed. Reload the page."}, status=409)
-
-    try:
-        checked_at, prices, scouting = collect_scouting(
-            fetch_observation, catalog.season, {player["id"] for player in catalog.players},
-        )
-    except SeasonMismatch:
-        return Response({"detail": "Official FPL data is for a different season."}, status=409)
-    except (OSError, HTTPException, KeyError, TypeError, ValueError, AttributeError):
-        return Response({"detail": "Couldn’t refresh official FPL data. Try again."}, status=502)
-
-    PlayerCatalog.objects.filter(pk=catalog.pk).filter(
-        Q(prices_checked_at__isnull=True) | Q(prices_checked_at__lt=checked_at)
-    ).update(market_prices=prices, prices_checked_at=checked_at, scouting=scouting)
-    catalog.refresh_from_db(fields=["market_prices", "prices_checked_at", "scouting"])
-    return Response(market_price_payload(catalog))
-
-
-@api_view(["GET"])
-def player_comparison(request, season, current, candidate):
-    weeks = request.query_params.get("weeks", "6")
-    if weeks not in ("3", "6"):
-        return Response({"detail": "Choose the last 3 or 6 completed gameweeks."}, status=400)
-    catalog = PlayerCatalog.objects.order_by("-season").first()
-    if catalog is None or catalog.season != season:
-        return Response({"detail": "The active season changed. Reload the page."}, status=409)
-    positions = {player["id"]: player["position"] for player in catalog.players}
-    if current == candidate or current not in positions or positions[current] != positions.get(candidate):
-        return Response({"detail": "Choose two different players in the same position."}, status=400)
-
-    snapshot = catalog.scouting
-    recent = snapshot.get("recent", [])[-int(weeks):]
-    return Response({
-        "season": season,
-        "checked_at": catalog.prices_checked_at if snapshot else None,
-        "recent": recent,
-        "upcoming": snapshot.get("upcoming", []),
-        "players": [compare_player(snapshot, player_id, recent) for player_id in (current, candidate)],
-    })
+        return None, None, Response({"detail": "The active season changed. Reload the page."}, status=409)
+    squad = Squad.objects.filter(catalog=catalog).first()
+    revision = data.get("revision", 0)
+    if type(revision) is not int or revision != (squad.revision if squad else 0):
+        return None, None, Response({"detail": "The saved squad changed. Reload before saving."}, status=409)
+    if data.get("checked_at") != market_revision(catalog):
+        return None, None, Response({"detail": "FPL data changed. Refresh and check the prices again."}, status=409)
+    return catalog, squad, None
 
 
 @api_view(["GET", "PUT"])
 @parser_classes([JSONParser])
+@transaction.atomic
 def squad_setup(request):
-    catalog = PlayerCatalog.objects.select_related("squad").order_by("-season").first()
     if request.method == "GET":
+        catalog = PlayerCatalog.objects.select_related("squad").order_by("-season").first()
         if catalog is None:
             return Response({"catalog": None, "squad": None})
         return Response({
@@ -101,13 +72,9 @@ def squad_setup(request):
         })
 
     data = request.data
-    if not isinstance(data, dict):
-        return Response({"detail": "Send a JSON object."}, status=400)
-    season = data.get("season")
-    if type(season) is not int:
-        return Response({"detail": "Select a season from the catalog."}, status=400)
-    if catalog is None or catalog.season != season:
-        return Response({"detail": "The active season changed. Reload the page."}, status=409)
+    catalog, squad, conflict = locked_squad(data)
+    if conflict is not None:
+        return conflict
 
     bank, picks = data.get("bank"), data.get("picks")
     if not valid_amount(bank, 0):
@@ -134,7 +101,12 @@ def squad_setup(request):
         return Response({"detail": "Choose 2 goalkeepers, 5 defenders, 5 midfielders and 3 forwards."}, status=400)
 
     cleaned.sort(key=lambda pick: positions[pick["player_id"]])
-    squad, _ = Squad.objects.update_or_create(
-        catalog=catalog, defaults={"bank": bank, "picks": cleaned},
-    )
+    if over_limit(catalog, seen) and data.get("confirm_existing_excess") is not True:
+        return Response({"detail": "Confirm the existing squad has more than three players at one club."}, status=400)
+    if squad is None:
+        squad = Squad(catalog=catalog)
+    else:
+        squad.revision += 1
+    squad.bank, squad.picks = bank, cleaned
+    squad.save()
     return Response(squad_payload(squad))

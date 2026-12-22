@@ -2,6 +2,7 @@
 
 from collections import Counter
 
+from .identity import by_id
 from .scoring import CATEGORIES, POSITIONS, RULESET, aggregate, calculate, total
 
 
@@ -48,8 +49,8 @@ def reconcile(snapshot):
     obs = snapshot["observations"]
     bootstrap = obs["bootstrap-static/"]["payload"]
     validate_scoring(bootstrap)
-    players = {p["id"]: p for p in bootstrap["elements"]}
-    events = {e["id"]: e for e in bootstrap["events"]}
+    players = by_id(bootstrap["elements"])
+    events = by_id(bootstrap["events"])
     results, weeks, issues = [], [], []
     if (len(snapshot["players"]) != 4 or len(set(snapshot["players"])) != 4
             or len(snapshot["gameweeks"]) != 2 or len(set(snapshot["gameweeks"])) != 2):
@@ -64,11 +65,9 @@ def reconcile(snapshot):
         if overrides.get("scoring") or overrides.get("rules") or overrides.get("element_types"):
             raise ValueError(f"GW{gw}: scoring overrides require review")
         fixtures = obs[f"fixtures/?event={gw}"]["payload"]
-        fixture_map = {f["id"]: f for f in fixtures}
-        if len(fixture_map) != len(fixtures):
-            raise ValueError(f"GW{gw}: duplicate fixture IDs")
+        fixture_map = by_id(fixtures)
         live_elements = obs[f"event/{gw}/live/"]["payload"]["elements"]
-        live_map = {p["id"]: p for p in live_elements}
+        live_map = by_id(live_elements)
         for pid in sorted(snapshot["players"]):
             player = players[pid]
             position = player["element_type"]

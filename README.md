@@ -6,10 +6,11 @@ Built with Django, React and PostgreSQL.
 
 ## Run locally
 
-Start Docker Desktop (Linux engine, Compose 2.24.0+), then open PowerShell in
-`D:\FPL`. On first use, create local credentials if `.env` is missing:
+Use Docker Desktop with a Linux engine (28+ recommended) and Compose 2.24+.
+In PowerShell at `D:\FPL`, use Python 3.12 for local setup and offline checks.
 
 ```powershell
+if (-not (Test-Path -LiteralPath .\.venv\Scripts\python.exe)) { py -3.12 -m venv .venv }
 if (-not (Test-Path -LiteralPath .env)) {
     $djangoKey = .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_hex(32))"
     $dbPassword = .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_hex(24))"
@@ -21,31 +22,26 @@ docker compose up --build
 Open [localhost:4000](http://localhost:4000). Stop with Ctrl+C.
 Keep `.env` private. Database data survives restarts; `down --volumes` deletes it.
 
-To enable squad setup, import the dated official FPL snapshot after the app starts:
+In a second PowerShell window, import a TopTenPercent snapshot once per season.
+Snapshots are local files excluded from Git. Replace the example path with
+your own. To create one, select a goalkeeper, defender, midfielder and forward
+who all played in both completed gameweeks. Use their season-specific FPL IDs.
 
 ```powershell
+# Only if you need a new snapshot. Adjust the example IDs, weeks and output path.
+.\.venv\Scripts\python.exe -m fpl fetch --players 1 4 12 411 --gameweeks 1 2 --output data\validation-2026-11-07\snapshot.json
 cmd /c 'docker compose exec -T app python manage.py import_player_catalog < "data\validation-2026-11-07\snapshot.json"'
 ```
 
-Use the local snapshot at that path, or substitute another TopTenPercent
-snapshot. Reload the page and select a pitch slot to search for a player and
-enter what you paid in £ millions. A filled slot opens replacement search,
-with **Edit price** beside the current player. Fill all 15 slots and use
-**Set bank** to enter your cash in the bank. Use **Edit bank** for later
-changes. Choose **Apply** to update the balance in your draft, then **Save squad**
-to save your picks and balance. The saved squad opens automatically when you
-return to the page. Select **Refresh prices & stats** to load current prices,
-scouting stats and fixtures from FPL. Open a filled slot to see the maximum buy
-price and affordable replacements. **Show all** also includes eligible players
-above budget or with an unavailable price. Sort by market price or your chosen
-stat, then select **Compare** on a candidate to see recent points and upcoming
-fixtures side by side. Choose **Review replacement** to check the purchase price
-and bank preview. Use **Edit purchase price** if needed, then **Confirm
-replacement** and **Save squad**.
+Reload the page. Pick 15 players, enter purchase prices in £m, set your bank
+and **Save squad**. **Refresh prices & stats** updates clubs and scouting for
+the imported players. Open a filled slot to search, sort and compare eligible
+replacements. **Show all** includes over-budget and unpriced options.
+**Apply to draft** previews the move. **Save squad** saves that draft locally.
 
 ## Development
 
-For frontend live reload, stop the app and run:
+For frontend live reload, use Compose 2.39.4+ and stop the app first.
 
 ```powershell
 docker compose down --remove-orphans
@@ -59,8 +55,9 @@ docker compose -f compose.yaml -f compose.dev.yaml down --remove-orphans
 docker compose up --build
 ```
 
-Run offline tests with the separate Python 3.12 `.venv`:
+Run offline checks with the Python environment above and Node.js 24.
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+node --test frontend/tests/scouting.test.js
 ```

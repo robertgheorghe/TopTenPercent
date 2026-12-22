@@ -1,6 +1,7 @@
+from copy import deepcopy
 from unittest import TestCase
 
-from fpl.scouting import collect_scouting, compare_player, player_week, season_stats
+from fpl.scouting import IncompleteRefresh, collect_scouting, compare_player, player_week, season_stats
 
 
 def fixture(identifier, gw, *, home=1, away=2, day=None, finished=True):
@@ -75,7 +76,7 @@ class ScoutingTests(TestCase):
         self.assertIsNone(corrected_total["breakdown"])
         self.assertIsNone(season_stats({**element, "total_points": 6}, {1: corrected_total})["form"])
 
-    def test_collection_uses_completed_weeks_and_keeps_schedule_identity(self):
+    def season(self):
         events = [
             {"id": i, "deadline_time": f"2026-08-{i + 1:02}T12:00:00Z",
              "finished": i < 8, "data_checked": i < 8}
@@ -87,17 +88,19 @@ class ScoutingTests(TestCase):
                 "payload": {
                     "events": events,
                     "elements": [{"id": 34, "team": 1, "now_cost": 54,
-                                  "minutes": 30 * 8, "total_points": 2 * 8}],
+                                  "selected_by_percent": "8.2", "minutes": 30 * 8, "total_points": 2 * 8}],
                     "teams": [{"id": i, "short_name": club}
-                              for i, club in enumerate(["ARS", "CHE", "LIV"], start=1)],
+                              for i, club in enumerate(["ARS", "CHE", "LIV", "FUL", "MCI", "EVE", "BOU"], start=1)],
                 },
             },
             "fixtures/": {"payload": [
-                *(fixture(i, i) for i in range(1, 9)),
+                *(fixture(i, i, home=home, away=away) for i, (home, away) in enumerate(
+                    [(1, 2), (3, 1), (1, 4), (4, 1), (1, 5), (5, 1), (1, 6), (6, 1)], 1
+                )),
                 fixture(90, 9, home=2, away=1, finished=False),
                 {**fixture(91, 9, away=3, finished=False), "provisional_start_time": True},
                 fixture(100, 10, home=2, away=3, finished=False),
-                {**fixture(101, 11, finished=False), "event": None},
+
             ]},
             **{
                 f"event/{i}/live/": {"payload": {
@@ -106,6 +109,17 @@ class ScoutingTests(TestCase):
                 for i in range(1, 9)
             },
         }
+        fixtures = rows["fixtures/"]["payload"]
+        pairs = {(f["team_h"], f["team_a"]) for f in fixtures}
+        for home in range(1, 8):
+            for away in range(1, 8):
+                if home != away and (home, away) not in pairs:
+                    fixtures.append({**fixture(200 + len(fixtures), 12, home=home,
+                                               away=away, finished=False), "event": None})
+        return rows
+
+    def test_collection_uses_completed_weeks_and_keeps_schedule_identity(self):
+        rows = self.season()
         _, prices, snapshot = collect_scouting(lambda path, timeout: rows[path], 2026, {34})
         self.assertEqual(prices, {"34": 54})
         self.assertEqual(snapshot["recent"], [2, 3, 4, 5, 6, 7])
@@ -124,3 +138,91 @@ class ScoutingTests(TestCase):
         self.assertIsNone(missing["total"])
         self.assertIsNone(missing["breakdown"])
         self.assertEqual(missing["upcoming"], [None, None, None])
+        self.assertEqual((comparison["appearances"], comparison["minutes"]), (3, 90))
+
+    def test_coverage_regressions_and_unavailable_individual_price(self):
+        rows = self.season()
+        bootstrap = rows["bootstrap-static/"]["payload"]
+        for pid in (35, 36, 37, 38):
+            bootstrap["elements"].append({**bootstrap["elements"][0], "id": pid})
+            for gw in range(1, 9):
+                rows[f"event/{gw}/live/"]["payload"]["elements"].append(
+                    live(pid, 30, 2, [explanation(gw, 30, 2)])
+                )
+        ids = {34, 35, 36, 37, 38}
+        def collect(source, previous=None):
+            return collect_scouting(lambda path, timeout: source[path], 2026, ids, previous=previous)
+
+        previous = collect(rows)[2]["coverage"]
+        bootstrap["elements"][0]["now_cost"] = None
+        self.assertNotIn("34", collect(rows, previous)[1])
+        for key in ("events", "teams", "elements", "fixtures", "live", "prices", "identity", "explain"):
+            with self.subTest(key=key):
+                copy = deepcopy(rows)
+                payload = copy["bootstrap-static/"]["payload"]
+                if key == "fixtures":
+                    copy["fixtures/"]["payload"].pop(8)
+                elif key == "live":
+                    copy["event/1/live/"]["payload"]["elements"].pop()
+                elif key == "explain":
+                    for row in copy["event/1/live/"]["payload"]["elements"]:
+                        row["explain"] = []
+                elif key == "prices":
+                    for row in payload["elements"][1:-1]:
+                        row["now_cost"] = None
+                elif key == "identity":
+                    copy["fixtures/"]["payload"][0]["id"] = 999
+                else:
+                    payload[key].pop()
+                with self.assertRaises(IncompleteRefresh):
+                    collect(copy, previous)
+
+    def test_empty_and_end_of_season_windows(self):
+        for at, expected in (("2026-08-01", [1, 2, 3]), ("2026-08-11", [11, 12]),
+                             ("2026-08-13", [])):
+            rows = self.season()
+            rows["bootstrap-static/"]["fetched_at"] = at + "T19:00:00Z"
+            if expected == [1, 2, 3]:
+                for event in rows["bootstrap-static/"]["payload"]["events"]:
+                    event.update(finished=False, data_checked=False)
+                for match in rows["fixtures/"]["payload"]:
+                    match.update(started=False, finished=False)
+                rows["bootstrap-static/"]["payload"]["elements"][0].update(minutes=0, total_points=0)
+            snapshot = collect_scouting(lambda path, timeout: rows[path], 2026, {34})[2]
+            self.assertEqual(snapshot["upcoming"], expected)
+            if expected == [1, 2, 3]:
+                self.assertEqual(snapshot["recent"], [])
+                self.assertIsNone(snapshot["stats"]["34"]["form"])
+
+    def test_unknown_club_and_partial_double_are_not_complete(self):
+        fixtures = {1: fixture(1, 1), 2: fixture(2, 1, away=3)}
+        self.assertEqual(player_week(live(1, 0, 0, []), fixtures, None)["state"], "missing")
+        row = live(1, 60, 2, [explanation(1, 60, 2)])
+        partial = player_week(row, fixtures, 1)
+        self.assertEqual((partial["state"], partial["scheduled"], partial["points"]), ("missing", 2, 2))
+        self.assertIsNone(partial["breakdown"])
+        former = player_week(row, fixtures, 3)
+        self.assertEqual(former["matches"][0]["team_a"], 2)
+        self.assertIsNone(former["scheduled"])
+        row["explain"].append(explanation(2, 0, 0))
+        complete = player_week(row, fixtures, 1)
+        self.assertEqual(complete["scheduled"], 2)
+        self.assertEqual(season_stats({"minutes": 60, "total_points": 2}, {1: complete})["appearances"], 1)
+        mismatch = season_stats({"minutes": 60, "total_points": 9}, {1: complete})
+        self.assertEqual(mismatch["total_points"], 9)
+        self.assertTrue(mismatch["unreconciled"])
+        self.assertIsNone(mismatch["form"])
+        self.assertIsNone(mismatch["points_per_game"])
+
+    def test_corrections_replace_prior_totals_and_replay_consistently(self):
+        rows = self.season()
+        def collect(previous=None):
+            return collect_scouting(lambda path, timeout: rows[path], 2026, {34}, previous=previous)[2]
+
+        first = collect()
+        rows["event/7/live/"]["payload"]["elements"] = [live(34, 30, 6, [explanation(7, 30, 6)])]
+        self.assertTrue(collect(first["coverage"])["stats"]["34"]["unreconciled"])
+        rows["bootstrap-static/"]["payload"]["elements"][0]["total_points"] = 20
+        fixed = collect(first["coverage"])
+        self.assertEqual(fixed["stats"]["34"]["form"], 2.8)
+        self.assertEqual(fixed, collect(fixed["coverage"]))
