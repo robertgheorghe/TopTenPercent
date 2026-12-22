@@ -1,5 +1,4 @@
 from collections import Counter
-from datetime import datetime
 from http.client import HTTPException
 
 from django.db.models import Q
@@ -8,6 +7,7 @@ from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
 
 from fpl.fetch import fetch_observation
+from fpl.scouting import SeasonMismatch, collect_scouting, compare_player
 
 from .models import PlayerCatalog, Squad
 
@@ -29,6 +29,8 @@ def market_price_payload(catalog):
     return {
         "prices": catalog.market_prices,
         "checked_at": checked_at.isoformat() if checked_at else None,
+        "stats": catalog.scouting.get("stats", {}),
+        "provisional": catalog.scouting.get("provisional", False),
     }
 
 
@@ -43,36 +45,42 @@ def refresh_prices(request):
         return Response({"detail": "The active season changed. Reload the page."}, status=409)
 
     try:
-        observation = fetch_observation("bootstrap-static/", timeout=8)
-        bootstrap = observation["payload"]
-        first_deadline = datetime.fromisoformat(
-            next(event["deadline_time"] for event in bootstrap["events"] if event["id"] == 1)
+        checked_at, prices, scouting = collect_scouting(
+            fetch_observation, catalog.season, {player["id"] for player in catalog.players},
         )
-        if first_deadline.year != catalog.season:
-            return Response({"detail": "Official FPL prices are for a different season."}, status=409)
-        checked_at = datetime.fromisoformat(observation["fetched_at"])
-        prices = {}
-        seen = set()
-        catalog_ids = {player["id"] for player in catalog.players}
-        for element in bootstrap["elements"]:
-            player_id, price = element["id"], element.get("now_cost")
-            if not valid_amount(player_id, 1) or player_id in seen:
-                raise ValueError("Invalid or repeated player ID")
-            seen.add(player_id)
-            if price is not None and not valid_amount(price, 1):
-                raise ValueError("Invalid market price")
-            if player_id in catalog_ids and price is not None:
-                prices[str(player_id)] = price
-        if not prices:
-            raise ValueError("No market prices for this catalog")
-    except (OSError, HTTPException, KeyError, TypeError, ValueError, StopIteration):
-        return Response({"detail": "Couldn’t refresh prices from official FPL. Try again."}, status=502)
+    except SeasonMismatch:
+        return Response({"detail": "Official FPL data is for a different season."}, status=409)
+    except (OSError, HTTPException, KeyError, TypeError, ValueError, AttributeError):
+        return Response({"detail": "Couldn’t refresh official FPL data. Try again."}, status=502)
 
     PlayerCatalog.objects.filter(pk=catalog.pk).filter(
         Q(prices_checked_at__isnull=True) | Q(prices_checked_at__lt=checked_at)
-    ).update(market_prices=prices, prices_checked_at=checked_at)
-    catalog.refresh_from_db(fields=["market_prices", "prices_checked_at"])
+    ).update(market_prices=prices, prices_checked_at=checked_at, scouting=scouting)
+    catalog.refresh_from_db(fields=["market_prices", "prices_checked_at", "scouting"])
     return Response(market_price_payload(catalog))
+
+
+@api_view(["GET"])
+def player_comparison(request, season, current, candidate):
+    weeks = request.query_params.get("weeks", "6")
+    if weeks not in ("3", "6"):
+        return Response({"detail": "Choose the last 3 or 6 completed gameweeks."}, status=400)
+    catalog = PlayerCatalog.objects.order_by("-season").first()
+    if catalog is None or catalog.season != season:
+        return Response({"detail": "The active season changed. Reload the page."}, status=409)
+    positions = {player["id"]: player["position"] for player in catalog.players}
+    if current == candidate or current not in positions or positions[current] != positions.get(candidate):
+        return Response({"detail": "Choose two different players in the same position."}, status=400)
+
+    snapshot = catalog.scouting
+    recent = snapshot.get("recent", [])[-int(weeks):]
+    return Response({
+        "season": season,
+        "checked_at": catalog.prices_checked_at if snapshot else None,
+        "recent": recent,
+        "upcoming": snapshot.get("upcoming", []),
+        "players": [compare_player(snapshot, player_id, recent) for player_id in (current, candidate)],
+    })
 
 
 @api_view(["GET", "PUT"])

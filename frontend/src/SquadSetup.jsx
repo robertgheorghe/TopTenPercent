@@ -121,13 +121,13 @@ function SquadForm({ catalog, squad }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ season: catalog.season }),
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(75000),
       });
       const data = await response.json();
       if (response.ok) setMarketPrices(data);
-      else setRefreshError(data.detail || "Couldn’t refresh prices. Try again.");
+      else setRefreshError(data.detail || "Couldn’t refresh prices and stats. Try again.");
     } catch {
-      setRefreshError("Couldn’t refresh prices. Try again.");
+      setRefreshError("Couldn’t refresh prices and stats. Try again.");
     } finally {
       setRefreshing(false);
     }
@@ -189,13 +189,14 @@ function SquadForm({ catalog, squad }) {
           <p className="catalog-date">{season} / Official FPL catalog, {captured}</p>
           <div className="squad-price-refresh">
             <button type="button" onClick={refreshPrices} disabled={refreshing}>
-              {refreshing ? "Refreshing prices…" : "Refresh prices"}
+              {refreshing ? "Refreshing prices and stats…" : "Refresh prices & stats"}
             </button>
             <p className="catalog-date" role="status">
-              {checkedAt ? <>Prices last checked <time dateTime={checkedAt}>{checkedLabel}</time></>
+              {checkedAt ? <>FPL data last checked <time dateTime={checkedAt}>{checkedLabel}</time></>
                 : "Prices haven’t been checked yet"}
             </p>
           </div>
+          {marketPrices.provisional && <p className="catalog-date">Season stats may include provisional points.</p>}
           {refreshError && <p className="error" role="alert">{refreshError}</p>}
         </div>
         <div className="squad-progress">
@@ -209,6 +210,7 @@ function SquadForm({ catalog, squad }) {
           <div className="squad-picker-home">
             <SquadPicker
               key={active}
+              season={catalog.season}
               slot={slots[active]}
               current={currentPlayer ? { player: currentPlayer, price: activePick.price } : null}
               bank={draft.bank === "" ? null : toTenths(draft.bank)}
@@ -217,7 +219,7 @@ function SquadForm({ catalog, squad }) {
                 !chosen.has(String(player.id)) &&
                 (remainingClubs.get(player.club) ?? 0) < 3,
               )}
-              marketPrices={marketPrices.prices}
+              marketData={marketPrices}
               amountError={amountError}
               onConfirm={(pick, bankAfter) => updatePick(active, pick, bankAfter)}
               onClose={closePicker}

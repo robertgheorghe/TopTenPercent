@@ -34,13 +34,14 @@ with **Edit price** beside the current player. Fill all 15 slots and use
 **Set bank** to enter your cash in the bank. Use **Edit bank** for later
 changes. Choose **Apply** to update the balance in your draft, then **Save squad**
 to save your picks and balance. The saved squad opens automatically when you
-return to the page. Select **Refresh prices** to check official FPL market
-prices. A filled slot shows the maximum buy price based on selling the current
-player and using your bank balance. Choose **Show all** to browse eligible
-replacements above the budget or with an unavailable price. The pitch still
-shows what you paid. Select a replacement to review its purchase price and the
-new bank balance. Use **Edit purchase price** if needed, then **Confirm
-replacement** to update both in your draft before choosing **Save squad**.
+return to the page. Select **Refresh prices & stats** to load current prices,
+scouting stats and fixtures from FPL. Open a filled slot to see the maximum buy
+price and affordable replacements. **Show all** also includes eligible players
+above budget or with an unavailable price. Sort by market price or your chosen
+stat, then select **Compare** on a candidate to see recent points and upcoming
+fixtures side by side. Choose **Review replacement** to check the purchase price
+and bank preview. Use **Edit purchase price** if needed, then **Confirm
+replacement** and **Save squad**.
 
 ## Development
 

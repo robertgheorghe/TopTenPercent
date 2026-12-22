@@ -8,6 +8,7 @@ class PlayerCatalog(models.Model):
     players = models.JSONField()
     market_prices = models.JSONField(default=dict)
     prices_checked_at = models.DateTimeField(null=True)
+    scouting = models.JSONField(default=dict)
 
 
 class Squad(models.Model):

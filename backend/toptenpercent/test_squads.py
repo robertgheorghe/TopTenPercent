@@ -32,6 +32,29 @@ def official_snapshot():
     }
 
 
+def official_refresh(observation):
+    def fetch(path, *, timeout):
+        if path == "bootstrap-static/":
+            return observation
+        if path == "fixtures/":
+            return {"payload": [{
+                "id": 10, "event": 1, "team_h": 1, "team_a": 2,
+                "started": True, "finished": True, "kickoff_time": "2026-08-21T19:00:00Z",
+            }]}
+        if path == "event/1/live/":
+            return {"payload": {"elements": [{
+                "id": 1, "stats": {"minutes": 60, "total_points": 6},
+                "explain": [{"fixture": 10, "stats": [
+                    {"identifier": "minutes", "value": 60, "points": 2},
+                    {"identifier": "clean_sheets", "value": 1, "points": 4},
+                ]}],
+            }]}}
+        raise AssertionError(f"Unexpected official endpoint {path}")
+    observation["payload"]["events"][0].update(finished=True, data_checked=True)
+    observation["payload"]["teams"].append({"id": 2, "short_name": "CHE"})
+    return fetch
+
+
 class SquadSetupTests(APITestCase):
     url = "/api/squad/"
 
@@ -115,44 +138,84 @@ class SquadSetupTests(APITestCase):
         self.import_catalog(snapshot)
         saved = self.client.put(self.url, self.valid_squad(), format="json").json()
         self.assertEqual(self.client.get(self.url).json()["catalog"]["market_prices"], {
-            "prices": {}, "checked_at": None,
+            "prices": {}, "checked_at": None, "stats": {}, "provisional": False,
         })
         observation = snapshot["observations"]["bootstrap-static/"]
         observation["payload"]["elements"] = [
-            {"id": 1, "now_cost": 54},
+            {"id": 1, "now_cost": 54, "team": 1, "minutes": 60,
+             "total_points": 6, "selected_by_percent": "12.7"},
             {"id": 2, "now_cost": None},
             {"id": 99, "now_cost": 50},
         ]
-        fetch.return_value = observation
+        fetch.side_effect = official_refresh(observation)
         url = f"{self.url}prices/"
         response = self.client.post(url, {"season": 2026}, format="json")
-        fetch.assert_called_once_with("bootstrap-static/", timeout=8)
+        self.assertEqual([call.args[0] for call in fetch.call_args_list], [
+            "bootstrap-static/", "fixtures/", "event/1/live/",
+        ])
         self.assertEqual(response.status_code, 200, response.json())
-        last_success = {"prices": {"1": 54}, "checked_at": observation["fetched_at"]}
-        self.assertEqual(response.json(), last_success)
+        last_success = response.json()
+        self.assertEqual(last_success["prices"], {"1": 54})
+        self.assertEqual(last_success["checked_at"], observation["fetched_at"])
+        self.assertEqual(last_success["stats"]["1"], {
+            "total_points": 6, "points_per_game": 6, "form": 6, "ownership": 12.7,
+        })
 
         # A concurrent request that fetched earlier cannot overwrite this observation.
-        fetch.return_value = {**observation, "fetched_at": "2026-11-06T17:18:49+00:00"}
+        observation["fetched_at"] = "2026-11-06T17:18:49+00:00"
+        observation["payload"]["elements"][0]["now_cost"] = 59
         self.assertEqual(self.client.post(url, {"season": 2026}, format="json").json(), last_success)
         data = self.client.get(self.url).json()
         self.assertEqual(data["catalog"]["market_prices"], last_success)
         self.assertEqual(data["squad"], saved)
+
+        result = self.client.get(f"{self.url}comparison/2026/1/2/").json()
+        self.assertEqual(result["season"], 2026)
+        self.assertEqual(result["recent"], [1])
+        current, candidate = result["players"]
+        self.assertEqual(current["total"], 6)
+        self.assertEqual(current["breakdown"]["clean_sheets"], 4)
+        self.assertEqual(current["recent"][0]["matches"][0]["id"], 10)
+        self.assertIsNone(candidate["total"])
 
     @patch("toptenpercent.squads.fetch_observation")
     def test_price_refresh_failure_retains_the_last_snapshot(self, fetch):
         snapshot = official_snapshot()
         self.import_catalog(snapshot)
         observation = snapshot["observations"]["bootstrap-static/"]
-        fetch.return_value = observation
+        fetch_data = official_refresh(observation)
+        fetch.side_effect = fetch_data
         url = f"{self.url}prices/"
         season = {"season": 2026}
-        last_success = self.client.post(url, season, format="json").json()
+        response = self.client.post(url, season, format="json")
+        self.assertEqual(response.status_code, 200, response.json())
+        last_success = response.json()
 
-        fetch.side_effect = TimeoutError
+        def fixture_failure(path, *, timeout):
+            if path == "fixtures/":
+                raise TimeoutError
+            return fetch_data(path, timeout=timeout)
+
+        observation["payload"]["elements"][0]["now_cost"] = 55
+        fetch.side_effect = fixture_failure
         self.assertEqual(self.client.post(url, season, format="json").status_code, 502)
-        fetch.side_effect = None
+        fetch.side_effect = fetch_data
         observation["payload"]["elements"][0]["now_cost"] = 0
         self.assertEqual(self.client.post(url, season, format="json").status_code, 502)
         observation["payload"]["events"][0]["deadline_time"] = "2027-08-21T17:30:00Z"
         self.assertEqual(self.client.post(url, season, format="json").status_code, 409)
         self.assertEqual(self.client.get(self.url).json()["catalog"]["market_prices"], last_success)
+
+    def test_comparison_validates_season_position_and_range_before_refresh(self):
+        self.import_catalog(official_snapshot())
+        path = f"{self.url}comparison"
+        empty = self.client.get(f"{path}/2026/1/2/?weeks=3")
+        self.assertEqual(empty.status_code, 200)
+        self.assertIsNone(empty.json()["checked_at"])
+        self.assertEqual(empty.json()["recent"], [])
+        for suffix, status in (
+            ("2025/1/2/", 409), ("2026/1/3/", 400), ("2026/1/1/", 400),
+            ("2026/1/999/", 400), ("2026/1/2/?weeks=5", 400),
+        ):
+            with self.subTest(suffix=suffix):
+                self.assertEqual(self.client.get(f"{path}/{suffix}").status_code, status)
