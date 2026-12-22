@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from fpl.transfers import MAX_AMOUNT
 
 from .market import market_price_payload, market_revision
-from .models import PlayerCatalog, Squad
+from .models import CompletedTransfer, PlayerCatalog, Squad
 
 
 POSITION_COUNTS = {1: 2, 2: 5, 3: 5, 4: 3}
@@ -24,6 +24,10 @@ def squad_payload(squad):
         return None
     return {
         "bank": squad.bank, "picks": squad.picks, "revision": squad.revision,
+        "history": list(squad.transfers.order_by("-id").values(
+            "id", "recorded_at", "outgoing", "incoming", "selling_price",
+            "purchase_price", "bank_before", "bank_after",
+        )),
     }
 
 
@@ -110,3 +114,41 @@ def squad_setup(request):
     squad.bank, squad.picks = bank, cleaned
     squad.save()
     return Response(squad_payload(squad))
+
+
+@api_view(["POST"])
+@parser_classes([JSONParser])
+@transaction.atomic
+def completed_transfer(request):
+    data = request.data
+    catalog, squad, conflict = locked_squad(data)
+    if conflict is not None:
+        return conflict
+    if squad is None:
+        return Response({"detail": "Save the starting squad first."}, status=409)
+    outgoing, incoming = data.get("outgoing"), data.get("incoming")
+    sale, cost = data.get("selling_price"), data.get("purchase_price")
+    if not valid_amount(sale, 1) or not valid_amount(cost, 1):
+        return Response({"detail": "Enter both actual prices in positive £0.1m units."}, status=400)
+    positions = {p["id"]: p["position"] for p in catalog.players}
+    owned = [pick["player_id"] for pick in squad.picks]
+    if (type(outgoing) is not int or type(incoming) is not int or outgoing not in owned
+            or incoming in owned or positions.get(incoming) != positions[outgoing]):
+        return Response({"detail": "Choose an owned player and a new player in the same position."}, status=400)
+    index = owned.index(outgoing)
+    owned[index] = incoming
+    if over_limit(catalog, owned):
+        return Response({"detail": "The resulting squad exceeds three players from one club."}, status=400)
+    bank_after = squad.bank + sale - cost
+    if not valid_amount(bank_after, 0):
+        return Response({"detail": "The transfer would leave an invalid bank balance."}, status=400)
+
+    CompletedTransfer.objects.create(
+        squad=squad, outgoing=outgoing, incoming=incoming, selling_price=sale,
+        purchase_price=cost, bank_before=squad.bank, bank_after=bank_after,
+    )
+    squad.picks[index] = {"player_id": incoming, "purchase_price": cost}
+    squad.bank = bank_after
+    squad.revision += 1
+    squad.save(update_fields=["bank", "picks", "revision"])
+    return Response(squad_payload(squad), status=201)

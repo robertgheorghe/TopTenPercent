@@ -18,3 +18,14 @@ class Squad(models.Model):
     bank = models.PositiveIntegerField()
     picks = models.JSONField()
     revision = models.PositiveIntegerField(default=1)
+
+
+class CompletedTransfer(models.Model):
+    squad = models.ForeignKey(Squad, on_delete=models.PROTECT, related_name="transfers")
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    outgoing = models.PositiveIntegerField()
+    incoming = models.PositiveIntegerField()
+    selling_price = models.PositiveIntegerField()
+    purchase_price = models.PositiveIntegerField()
+    bank_before = models.PositiveIntegerField()
+    bank_after = models.PositiveIntegerField()

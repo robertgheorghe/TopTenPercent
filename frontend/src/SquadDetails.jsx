@@ -1,6 +1,6 @@
 import { priceLabel } from "./prices.js";
 
-export default function SquadDetails({ picks, players, market, sales }) {
+export default function SquadDetails({ picks, players, market, sales, history }) {
   function name(id) {
     const player = players.get(String(id));
     return player ? `${player.full_name} · ${player.club}` : `Player ${id}`;
@@ -22,6 +22,22 @@ export default function SquadDetails({ picks, players, market, sales }) {
             ))}
           </tbody>
         </table>
+      </details>
+      <details>
+        <summary>Transfer history ({history.length})</summary>
+        {history.length === 0 ? <p>No completed transfers recorded.</p> :
+          <ol>
+            {history.map(move => (
+              <li key={move.id}>
+                <time dateTime={move.recorded_at}>
+                  {new Date(move.recorded_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}
+                </time>
+                <strong>{players.get(String(move.outgoing)).full_name} → {players.get(String(move.incoming)).full_name}</strong>
+                <span>Sold for {priceLabel(move.selling_price)} · Bought for {priceLabel(move.purchase_price)}</span>
+                <span>Bank {priceLabel(move.bank_before)} → {priceLabel(move.bank_after)}</span>
+              </li>
+            ))}
+          </ol>}
       </details>
     </div>
   );

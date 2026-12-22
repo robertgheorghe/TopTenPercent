@@ -350,6 +350,9 @@
 .squad-details table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 .squad-details th:first-child { width: 32%; text-align: left; }
 .squad-details th, .squad-details td { text-align: right; padding: 0.375rem 0.125rem; border-bottom: 1px solid var(--squad-edge); font-size: 0.875rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.squad-details ol { padding: 0; margin: 0; }
+.squad-details li { display: grid; gap: 0.125rem; padding-block: 0.5rem; border-top: 1px solid var(--squad-edge); overflow-wrap: anywhere; }
+.squad-details li time, .squad-details li span { font-size: 0.875rem; color: var(--squad-muted); }
 .squad-comparison h4 { margin: 0; overflow-wrap: anywhere; }
 .squad-comparison-period { margin-block: 0.75rem; }
 .squad-comparison table {

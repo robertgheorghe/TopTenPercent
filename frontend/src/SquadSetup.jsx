@@ -32,6 +32,7 @@ function SquadForm({ catalog, squad }) {
   const [saved, setSaved] = useState(squad);
   const [dirty, setDirty] = useState(false);
   const [discarding, setDiscarding] = useState(false);
+  const [logMode, setLogMode] = useState(false);
   const [confirmExcess, setConfirmExcess] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
@@ -56,6 +57,7 @@ function SquadForm({ catalog, squad }) {
   const excess = [...new Set(owned.filter(player => counts.get(player.clubId) > 3).map(player => player.club))];
   const bank = draft.bank === "" ? null : toTenths(draft.bank);
   const { sales, total, combined } = valuation(draft.picks, marketPrices.prices, bank);
+  const canLog = Boolean(saved && !dirty);
   const nextOpen = draft.picks.findIndex(pick => !pick.player);
   const season = `${catalog.season}/${String(catalog.season + 1).slice(-2)}`;
   const captured = new Intl.DateTimeFormat("en-GB", {
@@ -129,26 +131,28 @@ function SquadForm({ catalog, squad }) {
     }
   }
 
-  async function persist() {
+  async function persist(move) {
     setSaving(true);
     setNotice("");
     setError("");
     try {
-      const data = await requestJSON("/api/squad/", {
-        method: "PUT",
+      const data = await requestJSON(move ? "/api/squad/transfers/" : "/api/squad/", {
+        method: move ? "POST" : "PUT",
         body: {
           season: catalog.season, revision: saved?.revision ?? 0, checked_at: checkedAt,
-          bank, confirm_existing_excess: confirmExcess,
-          picks: draft.picks.map(({ player, price }) => ({
-            player_id: Number(player), purchase_price: toTenths(price),
-          })),
+          ...(move || {
+            bank, confirm_existing_excess: confirmExcess,
+            picks: draft.picks.map(({ player, price }) => ({
+              player_id: Number(player), purchase_price: toTenths(price),
+            })),
+          }),
         },
       });
       setSaved(data);
       setDraft(draftFrom(data));
       setDirty(false);
       setConfirmExcess(false);
-      setNotice("Squad saved.");
+      setNotice(move ? "Transfer recorded. Squad and bank saved." : "Squad saved.");
     } finally {
       setSaving(false);
     }
@@ -156,7 +160,7 @@ function SquadForm({ catalog, squad }) {
 
   async function save(event) {
     event.preventDefault();
-    if (saving || refreshing || active !== null) return;
+    if (saving || refreshing || active !== null || logMode) return;
     setNotice("");
     setError("");
     if (nextOpen !== -1) {
@@ -183,6 +187,7 @@ function SquadForm({ catalog, squad }) {
 
   function closePicker() {
     setActive(null);
+    setLogMode(false);
     document.getElementById(`squad-slot-${active}`)?.focus({ preventScroll: true });
   }
 
@@ -227,6 +232,9 @@ function SquadForm({ catalog, squad }) {
       </div>}
       <div className="squad-tools">
         <strong role="status">{dirty ? "Unsaved draft" : saved ? "Saved squad" : "Set up your squad"}</strong>
+        {saved && active === null && <button type="button" disabled={!canLog || saving || editingBank}
+          onClick={() => setLogMode(!logMode)}>{logMode ? "Cancel transfer" : "Log completed transfer"}</button>}
+        {logMode && active === null && <span role="status">Select the player you sold on the pitch.</span>}
         {dirty && saved && active === null && !editingBank && !saving && (
           discarding ? <>
             <span>Discard all unsaved picks and bank changes?</span>
@@ -241,6 +249,7 @@ function SquadForm({ catalog, squad }) {
             <button type="button" onClick={() => setDiscarding(false)}>Keep draft</button>
           </> : <button type="button" onClick={() => setDiscarding(true)}>Discard draft</button>
         )}
+        {dirty && saved && <span>Log moves from your saved squad. Saving a draft won’t create a history entry.</span>}
       </div>
       <div className="squad-workspace">
         {active !== null && (
@@ -256,6 +265,8 @@ function SquadForm({ catalog, squad }) {
               marketData={marketPrices}
               saving={saving}
               refreshing={refreshing}
+              logMode={logMode}
+              onLog={canLog ? persist : null}
               onConfirm={(pick, bankAfter) => updatePick(active, pick, bankAfter)}
               onClose={closePicker}
             />
@@ -332,14 +343,14 @@ function SquadForm({ catalog, squad }) {
               <button
                 ref={bankButton}
                 type="button"
-                disabled={saving || active !== null}
+                disabled={saving || active !== null || logMode}
                 onClick={() => { setBankEdit(draft.bank); setError(""); setNotice(""); }}
               >{draft.bank ? "Edit bank" : "Set bank"}</button>
             </>
           )}
         </div>
         {!editingBank && (
-          <button className="squad-primary" type="submit" disabled={saving || refreshing || active !== null || (!dirty && Boolean(saved))}>
+          <button className="squad-primary" type="submit" disabled={saving || refreshing || active !== null || logMode || (!dirty && Boolean(saved))}>
             {saving ? "Saving squad…" : "Save squad"}
           </button>
         )}
@@ -347,7 +358,7 @@ function SquadForm({ catalog, squad }) {
         {error && <p className="error" role="alert">{error}</p>}
       </form>
       {chosen.size > 0 && <SquadDetails players={playersById} picks={draft.picks}
-        sales={sales} market={marketPrices.prices} />}
+        sales={sales} market={marketPrices.prices} history={saved?.history ?? []} />}
     </>
   );
 }

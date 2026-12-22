@@ -41,6 +41,11 @@ replacements. **Show all** includes over-budget and unpriced options.
 **Correct pick** fixes an entry without changing cash.
 **Player values** shows purchase, market and selling prices.
 
+After making a move in FPL, use **Log completed transfer** from the saved
+starting squad or comparison. Check both actual prices with **Edit prices**
+before **Save transfer**. Only this action adds to local transfer history.
+The app never submits a transfer to FPL.
+
 ## Development
 
 For frontend live reload, use Compose 2.39.4+ and stop the app first.

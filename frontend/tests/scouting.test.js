@@ -92,3 +92,9 @@ test("squad valuation rounds gains down, takes losses and avoids partial totals"
   assert.equal(valuation(picks, prices, null).combined, null);
   assert.deepEqual(valuation(picks, { 1: 55 }, 0), { sales: [52, null, null], total: null, combined: null });
 });
+
+test("completed move allows both actual prices even without a market", () => {
+  assert.deepEqual(reviewAmounts({ bank: 4, saleEdit: "5.2", costEdit: "5.4" }),
+    { sale: 52, cost: 54, after: 2 });
+  assert.equal(reviewAmounts({ bank: 4, saleEdit: "5.22", costEdit: "5.4" }).after, null);
+});

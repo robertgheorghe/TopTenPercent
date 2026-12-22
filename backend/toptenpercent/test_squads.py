@@ -6,7 +6,7 @@ from django.core.management import call_command, CommandError
 from rest_framework.test import APITestCase
 
 from fpl.fetch import BASE
-from .models import PlayerCatalog, Squad
+from .models import CompletedTransfer, PlayerCatalog, Squad
 
 
 def official_snapshot():
@@ -98,7 +98,7 @@ class SquadSetupTests(APITestCase):
         initial = self.valid_squad()
         saved = self.client.put(self.url, initial, format="json")
         self.assertEqual(saved.status_code, 200, saved.json())
-        self.assertEqual(saved.json(), {"bank": 0, "picks": initial["picks"], "revision": 1})
+        self.assertEqual(saved.json(), {"bank": 0, "picks": initial["picks"], "revision": 1, "history": []})
         self.assertEqual(self.client.get(self.url).json()["squad"], saved.json())
 
         initial["revision"] = 1
@@ -108,7 +108,7 @@ class SquadSetupTests(APITestCase):
         edited = self.client.put(self.url, initial, format="json")
         self.assertEqual(edited.status_code, 200, edited.json())
         self.import_catalog(snapshot)
-        self.assertEqual(self.client.get(self.url).json()["squad"], {"bank": 4, "picks": initial["picks"], "revision": 2})
+        self.assertEqual(self.client.get(self.url).json()["squad"], {"bank": 4, "picks": initial["picks"], "revision": 2, "history": []})
         self.assertEqual(Squad.objects.count(), 1)
         self.assertEqual(PlayerCatalog.objects.get().players, data["catalog"]["players"])
 
@@ -241,27 +241,70 @@ class SquadSetupTests(APITestCase):
         self.import_catalog(official_snapshot())
         first = {**self.valid_squad(), "bank": 4}
         self.assertEqual(self.client.put(self.url, first, format="json").status_code, 200)
+        return {"season": 2026, "revision": 1, "outgoing": 15, "incoming": 16,
+                "selling_price": 52, "purchase_price": 54}
 
-    def test_stale_tab_cannot_replace_the_saved_squad(self):
-        self.save_start()
-        for revision in (0, 2, True):
-            response = self.client.put(self.url, {**self.valid_squad(), "revision": revision}, format="json")
-            self.assertEqual(response.status_code, 409)
-        self.assertEqual(self.client.get(self.url).json()["squad"]["bank"], 4)
+    def test_transfer_prices_bank_reopen_and_stale_tab(self):
+        transfer = self.save_start()
+        url = self.url + "transfers/"
+        result = self.client.post(url, {**transfer, "bank": 400}, format="json")
+        self.assertEqual(result.status_code, 201, result.json())
+        saved = result.json()
+        self.assertEqual(saved["bank"], 2)
+        self.assertEqual(saved["revision"], 2)
+        self.assertEqual(saved["picks"][-1], {"player_id": 16, "purchase_price": 54})
+        self.assertEqual(len(saved["history"]), 1)
+        entry = saved["history"][0]
+        for key in ("outgoing", "incoming", "selling_price", "purchase_price"):
+            self.assertEqual(entry[key], transfer[key])
+        self.assertEqual((entry["bank_before"], entry["bank_after"]), (4, 2))
+        self.assertEqual(self.client.post(url, transfer, format="json").status_code, 409)
+        for revision in (0, 1, True):
+            self.assertEqual(self.client.put(self.url, {**self.valid_squad(), "revision": revision},
+                                             format="json").status_code, 409)
+        self.assertEqual(self.client.get(self.url).json()["squad"], saved)
+        with patch("toptenpercent.market.fetch_observation",
+                   side_effect=official_refresh(official_snapshot()["observations"]["bootstrap-static/"])):
+            response = self.client.post(self.url + "prices/", {"season": 2026}, format="json")
+            self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get(self.url).json()["squad"], saved)
+        self.assertEqual(self.client.put(self.url, {**self.valid_squad(), "revision": 2},
+                                         format="json").status_code, 409)
+
+    def test_invalid_transfers_and_database_failure_leave_no_history(self):
+        transfer = self.save_start()
+        before = self.client.get(self.url).json()["squad"]
+        for change in ({"incoming": 14}, {"incoming": 99}, {"outgoing": True},
+                       {"outgoing": 1}, {"selling_price": 0}, {"purchase_price": 57},
+                       {"purchase_price": "54"}, {"selling_price": 52.0}, {"selling_price": 2**31}):
+            with self.subTest(change=change):
+                result = self.client.post(self.url + "transfers/", {**transfer, **change}, format="json")
+                self.assertEqual(result.status_code, 400)
+        with patch.object(Squad, "save", side_effect=RuntimeError), self.assertRaises(RuntimeError):
+            self.client.post(self.url + "transfers/", transfer, format="json")
+        self.assertFalse(CompletedTransfer.objects.exists())
+        self.assertEqual(self.client.get(self.url).json()["squad"], before)
 
     @patch("toptenpercent.market.fetch_observation")
     def test_new_club_must_be_resolved_even_for_unrelated_swap(self, fetch):
-        self.save_start()
+        transfer = self.save_start()
         observation = official_snapshot()["observations"]["bootstrap-static/"]
         # The fourth player at ARS was originally at CHE.
         observation["payload"]["elements"][1]["team"] = 1
         fetch.side_effect = official_refresh(observation)
         prices = self.client.post(self.url + "prices/", {"season": 2026}, format="json").json()
         self.assertEqual(prices["teams"]["2"], {"id": 1, "name": "ARS"})
+        transfer["checked_at"] = prices["checked_at"]
+        self.assertEqual(self.client.post(self.url + "transfers/", transfer, format="json").status_code, 400)
         manual = {**self.valid_squad(), "revision": 1, "checked_at": prices["checked_at"]}
         self.assertEqual(self.client.put(self.url, manual, format="json").status_code, 400)
         manual["confirm_existing_excess"] = True
         self.assertEqual(self.client.put(self.url, manual, format="json").status_code, 200)
+        transfer.update(outgoing=13, revision=2, purchase_price=52)
+        saved = self.client.post(self.url + "transfers/", transfer, format="json")
+        self.assertEqual(saved.status_code, 201, saved.json())
+        self.assertEqual(saved.json()["bank"], 0)
+        self.assertEqual(saved.json()["picks"][12]["player_id"], 16)
 
     def test_refresh_lock_rejects_overlapping_work(self):
         from .market import refresh_lock

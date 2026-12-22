@@ -82,7 +82,7 @@ function ComparisonTable({ label, players, rows }) {
 
 export default function PlayerComparison({
   season, current, candidate, weeks, setWeeks, marketData, onBack, onChoose,
-  bank, budget, sellingPrice, eligible, busy,
+  bank, budget, sellingPrice, eligible, busy, onLog,
 }) {
   const { checked_at: checkedAt, prices, stats } = marketData;
   const heading = useRef(null);
@@ -127,6 +127,9 @@ export default function PlayerComparison({
         <button type="button" onClick={onBack}>Back to replacements</button>
         <button className="squad-primary" type="button" onClick={onChoose}
           disabled={busy || !eligible || !data || budget == null}>Review replacement</button>
+        {onLog && <button type="button" onClick={onLog} disabled={busy || !eligible || !data}>
+          Log completed transfer
+        </button>}
       </div>
       {!eligible && <p className="error" role="alert">This move would exceed the club limit.</p>}
       {mismatch && <p className="error" role="alert">The shortlist and comparison are out of sync. Refresh prices and stats from the pitch.</p>}

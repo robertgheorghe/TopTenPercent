@@ -15,14 +15,14 @@ const statLabels = {
 
 export default function SquadPicker({
   season, slot, current, bank, players, owned, marketData, onClose, onConfirm,
-  saving, refreshing,
+  logMode, onLog, saving, refreshing,
 }) {
   const [query, setQuery] = useState("");
   const [entry, setEntry] = useState(null);
   const [candidateId, setCandidateId] = useState(null);
   const [correcting, setCorrecting] = useState(false);
   const candidate = players.find(player => player.id === candidateId);
-  const scouting = Boolean(current && !correcting);
+  const scouting = Boolean(current && !correcting && !logMode);
   const manual = !current || correcting;
   const busy = saving || refreshing;
   const [weeks, setWeeks] = useState(6);
@@ -42,7 +42,7 @@ export default function SquadPicker({
     current ? toTenths(current.price) : null, currentPrice, bank,
   );
   const editing = entry?.mode === "price";
-  const reviewing = entry?.mode === "draft";
+  const reviewing = entry?.mode === "log" || entry?.mode === "draft";
   const affordableOnly = scouting && !showAll;
   const pool = candidates(players, owned, slot.position, current?.player.id, manual);
   const eligible = player => pool.some(item => item.id === player.id);
@@ -83,7 +83,7 @@ export default function SquadPicker({
   function openResult(player) {
     scrollPosition.current = resultList.current.scrollTop;
     if (scouting) setCandidateId(player.id);
-    else choose(player);
+    else choose(player, logMode ? "log" : "pick");
   }
 
   function returnToList(id) {
@@ -126,8 +126,12 @@ export default function SquadPicker({
     close();
   }
 
-  function confirmMove({ cost, after }) {
-    onConfirm({ player: String(entry.id), price: toMillions(cost) }, after);
+  async function confirmMove({ sale, cost, after }) {
+    if (entry.mode === "log") {
+      await onLog({ outgoing: current.player.id, incoming: entry.id, selling_price: sale, purchase_price: cost });
+    } else {
+      onConfirm({ player: String(entry.id), price: toMillions(cost) }, after);
+    }
     close();
   }
 
@@ -162,7 +166,9 @@ export default function SquadPicker({
       <header className="squad-picker-head">
         <div>
           <h3 id="squad-picker-title">{slot.name}</h3>
-          <p>{reviewing ? "Review replacement" : editing ? "Edit your pick"
+          <p>{entry?.mode === "log" ? "Log completed transfer"
+            : reviewing ? "Review replacement" : editing ? "Edit your pick"
+            : logMode ? `Who replaced ${current.player.name}?`
             : correcting ? "Correct pick · bank stays the same"
             : candidate ? "Compare players" : current ? "Find a replacement" : "Choose a player"}</p>
         </div>
@@ -170,7 +176,7 @@ export default function SquadPicker({
       </header>
       {reviewing ? (
         <TransferReview
-          current={current.player} player={selected}
+          current={current.player} player={selected} logging={entry.mode === "log"}
           bank={bank} sellingPrice={sellingPrice} currentPrice={currentPrice}
           marketPrice={marketPrices[entry.id]} eligible={eligible(selected)}
           loading={loading} budgetStatus={budgetStatus} retry={budgetError ? retry : null}
@@ -209,6 +215,7 @@ export default function SquadPicker({
           eligible={eligible(candidate)} busy={busy}
           onBack={() => returnToList(candidate.id)}
           onChoose={() => choose(candidate, "draft")}
+          onLog={onLog ? () => choose(candidate, "log") : null}
         />
       ) : (
         <>

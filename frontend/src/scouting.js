@@ -51,8 +51,8 @@ export function sameRevision(left, right) {
   return left?.replace(/\+00:00$/, "Z") === right?.replace(/\+00:00$/, "Z");
 }
 
-export function reviewAmounts({ bank, sellingPrice, marketPrice, costEdit }) {
-  const sale = sellingPrice;
+export function reviewAmounts({ bank, sellingPrice, marketPrice, saleEdit, costEdit }) {
+  const sale = saleEdit == null ? sellingPrice : toTenths(saleEdit.trim());
   const cost = costEdit == null ? marketPrice : toTenths(costEdit.trim());
   const valid = [sale, cost].every(value =>
     Number.isInteger(value) && !amountError(toMillions(value), 1));
