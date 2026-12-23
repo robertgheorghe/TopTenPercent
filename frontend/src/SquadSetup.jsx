@@ -15,6 +15,19 @@ import Pitch, { slots } from "./Pitch.jsx";
 import { ShirtDefinitions } from "./Shirt.jsx";
 import PlayerDetails from "./PlayerDetails.jsx";
 
+const workspaceTabKey = "toptenpercent.workspaceTab";
+const workspaceTabs = ["current-squad", "transfers", "values", "history"];
+
+function loadWorkspaceTab() {
+  try {
+    const tab = window.sessionStorage.getItem(workspaceTabKey);
+    if (workspaceTabs.includes(tab)) return tab;
+  } catch {
+    // Navigation still works when the browser blocks storage.
+  }
+  return "transfers";
+}
+
 function draftFrom(squad) {
   return {
     bank: squad ? toMillions(squad.bank) : "",
@@ -38,10 +51,8 @@ function SquadForm({ catalog, squad }) {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [active, setActive] = useState(() =>
-    squad && !window.matchMedia(mobilePicker).matches ? slots.findIndex((slot) => slot.position === 2) : null,
-  );
-  const [tab, setTab] = useState("transfers");
+  const [active, setActive] = useState(null);
+  const [tab, setTab] = useState(loadWorkspaceTab);
   const [detailSlot, setDetailSlot] = useState(null);
   const [bankEdit, setBankEdit] = useState(null);
   const [bankError, setBankError] = useState("");
@@ -84,6 +95,14 @@ function SquadForm({ catalog, squad }) {
       dateStyle: "medium",
       timeStyle: "short",
     }).format(new Date(checkedAt));
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(workspaceTabKey, tab);
+    } catch {
+      // The active tab still works for the current page.
+    }
+  }, [tab]);
 
   useLayoutEffect(() => {
     if (editingBank) {
