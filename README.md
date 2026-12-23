@@ -36,8 +36,8 @@ cmd /c 'docker compose exec -T app python manage.py import_player_catalog < "dat
 Reload the page. Pick 15 players, enter purchase prices in £m, set your bank
 and **Save squad**. **Refresh** updates clubs, prices and scouting for the
 imported players. In **Transfers**, the pitch and list show current prices.
-Squad value totals those prices. In **Current squad**, select a player to
-open their next fixtures and recent match results.
+Squad value totals those prices. The TopTenPercent logo opens **Current squad**.
+Select a player there to open their next fixtures and recent match results.
 In **Transfers**, select the player you want to replace. Use the info button
 to the left of a candidate to open their details, then choose **Compare**.
 Press `/` to search, use the arrow keys to browse and Enter to compare.
@@ -46,6 +46,8 @@ Press `/` to search, use the arrow keys to browse and Enter to compare.
 blocked if the move would leave more than three players from a club.
 In **Compare**, choose the last three or six gameweeks and open **Breakdown**
 for scoring details. **Preview transfer** shows the updated squad and bank.
+Switching away from **Transfers** closes the comparison and clears the
+selected player.
 Use **Edit prices** to match the actual sale and purchase, or **Undo** to
 return to Compare without saving. After making the move in FPL, choose
 **Confirm transfer** to update your local squad, bank and history together.

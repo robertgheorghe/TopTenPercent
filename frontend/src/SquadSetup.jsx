@@ -236,8 +236,17 @@ function SquadForm({ catalog, squad }) {
     }
   }
 
+  function navigate(nextTab) {
+    if (nextTab === tab) return;
+    if (tab === "transfers" && !priceEditorKey && !editingBank && !saving) {
+      setPreview(null);
+      setActive(null);
+    }
+    setTab(nextTab);
+  }
+
   return (
-    <Tabs value={tab} onValueChange={setTab}>
+    <Tabs value={tab} onValueChange={navigate}>
       <ShirtDefinitions />
       <WorkspaceHeader
         season={season}
@@ -246,6 +255,7 @@ function SquadForm({ catalog, squad }) {
         refreshing={refreshing}
         saving={saving || Boolean(preview)}
         refreshPrices={refreshPrices}
+        openCurrentSquad={() => navigate("current-squad")}
       />
       <main className="wrap">
         {!marketPrices.verified && (
