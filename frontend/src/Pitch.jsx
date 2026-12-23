@@ -35,7 +35,17 @@ function PitchIcon() {
   );
 }
 
-export default function Pitch({ picks, players, active, onSelect, disabled, preview, total, bank, combined }) {
+export default function Pitch({
+  picks,
+  players,
+  active,
+  onSelect,
+  disabled,
+  preview,
+  currentValue,
+  prices,
+  bank,
+}) {
   const [view, setView] = useState("pitch");
   const list = useRef(null);
   const count = picks.filter((pick) => pick.player).length;
@@ -53,9 +63,10 @@ export default function Pitch({ picks, players, active, onSelect, disabled, prev
     const pick = picks[index];
     const player = players.get(pick.player);
     const name = player?.name ?? (pick.player ? `Player ${pick.player}` : "Add");
-    const price = pick.player && !pick.price ? "—" : pick.player ? `£${pick.price}m` : slot.label;
+    const current = prices[pick.player];
+    const price = !pick.player ? slot.label : current == null ? "—" : priceLabel(current);
     const title = player
-      ? `${player.full_name} · ${clubName(player.club)} · Purchase price ${price}`
+      ? `${player.full_name} · ${clubName(player.club)} · Current price ${priceLabel(current)}`
       : `Add ${slot.name}`;
     return (
       <button
@@ -101,7 +112,7 @@ export default function Pitch({ picks, players, active, onSelect, disabled, prev
       <div className="section-head">
         <div className="headtitle">
           <h2>{preview ? "After transfer" : "Your squad"}</h2>
-          <span className="price-hint">Purchase price</span>
+          <span className="price-hint">Current price</span>
         </div>
         <Segment
           label="Squad view"
@@ -150,7 +161,7 @@ export default function Pitch({ picks, players, active, onSelect, disabled, prev
       <div className="ledger">
         {count === slots.length ? (
           <span>
-            Selling value<b>{priceLabel(total)}</b>
+            Squad value<b>{priceLabel(currentValue)}</b>
           </span>
         ) : (
           <span>
@@ -163,11 +174,6 @@ export default function Pitch({ picks, players, active, onSelect, disabled, prev
         <span>
           In the bank<b>{bank == null ? (preview ? "—" : "Not set") : priceLabel(bank)}</b>
         </span>
-        {count === slots.length && (
-          <span>
-            Total budget<b>{priceLabel(combined)}</b>
-          </span>
-        )}
       </div>
     </section>
   );

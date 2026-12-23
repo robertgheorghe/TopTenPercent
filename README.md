@@ -35,7 +35,9 @@ cmd /c 'docker compose exec -T app python manage.py import_player_catalog < "dat
 
 Reload the page. Pick 15 players, enter purchase prices in £m, set your bank
 and **Save squad**. **Refresh** updates clubs, prices and scouting for the
-imported players. In **Transfers**, select a player on the pitch or list.
+imported players. In **Transfers**, the pitch and list show current prices.
+Squad value totals those prices.
+Select a player on the pitch or list to scout replacements.
 Press `/` to search, use the arrow keys to browse and Enter to compare.
 **Show all** includes over-budget and unpriced options.
 In **Compare**, choose the last three or six gameweeks and open **Breakdown**
@@ -47,8 +49,9 @@ The app never submits transfers to FPL. Undo is available until confirmation.
 
 Use **Price details** for **Edit purchase price** or **Correct pick**.
 Save manual corrections with **Save squad**. They stay out of transfer history.
-In **Player values**, sort by purchase price (PP), current price (CP),
-selling price (SP) or price change. Select a purchase price to correct it.
+In **Player values**, sort by purchase price (PP), current price,
+selling price (SP) or price change. Updating a purchase price returns you to
+**Player values** and leaves your bank unchanged. Save in **Transfers**.
 **History** groups confirmed transfers by the month they were recorded.
 
 ## Development

@@ -1,4 +1,4 @@
-import { playerValues, sortedValues, squadValue } from "../src/values.js";
+import { correctPick, playerValues, sortedValues, squadValue } from "../src/values.js";
 import { chartScale, pointDifference, weekLabel } from "../src/comparison.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -171,5 +171,16 @@ test("missing prices stay last in both directions and never count as zero", () =
     const sorted = sortedValues(rows, "change", direction);
     assert.deepEqual(sorted.map(row => row.change), [0, null]);
     assert.equal(sorted[0].index, 2);
+  }
+});
+
+test("manual purchase price corrections preserve bank, player and other picks", () => {
+  for (const bank of ["0.0", "2.3"]) {
+    const picks = [{ player: "7", price: "5.0" }, { player: "8", price: "6.5" }];
+    for (const price of ["4.1", "8.2"]) {
+      const result = correctPick({ picks, bank }, 1, { price });
+      assert.deepEqual(result, { bank, picks: [picks[0], { player: "8", price }] });
+      assert.equal(picks[1].price, "6.5");
+    }
   }
 });

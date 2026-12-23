@@ -11,7 +11,7 @@ import "./details.css";
 const columns = [
   ["player", "Player", "Player"],
   ["purchase", "Purchase price", "PP"],
-  ["current", "Current price", "CP"],
+  ["current", "Current price", "Price"],
   ["selling", "Selling price", "SP"],
   ["change", "Price change", "+/−"],
 ];
@@ -119,7 +119,6 @@ export default function SquadDetails({
   sales,
   history,
   bank,
-  total,
   dirty,
   preview,
   onEdit,
@@ -151,7 +150,6 @@ export default function SquadDetails({
             <dl className="value-totals">
               {[
                 ["Squad value", current],
-                ["Selling value", total],
                 ["In the bank", bank],
               ].map(([label, value]) => (
                 <div key={label}>
@@ -167,7 +165,7 @@ export default function SquadDetails({
                   : "Some prices are unavailable. Refresh to check for updates."}
               </p>
             )}
-            <p className="compact">Prices in £m · PP purchase · CP current · SP selling</p>
+            <p className="compact">Prices in £m · PP purchase · SP selling</p>
             <Table className="value-list" aria-label="Player values in millions of pounds">
               <TableHeader>
                 <TableRow>
@@ -212,6 +210,7 @@ export default function SquadDetails({
                             aria-label={
                               "Edit purchase price for " + player.full_name + ", " + priceLabel(row.purchase)
                             }
+                            id={`purchase-price-${row.index}`}
                             onClick={() => onEdit(row.index)}
                           >
                             <Money amount={row.purchase} />
@@ -237,10 +236,7 @@ export default function SquadDetails({
                 })}
               </TableBody>
             </Table>
-            <p>
-              Price change is current price minus purchase price. Selling value uses each player’s selling
-              price.
-            </p>
+            <p>Price change is current price minus purchase price.</p>
           </>
         )}
       </TabsContent>

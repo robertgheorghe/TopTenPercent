@@ -34,3 +34,11 @@ export function squadValue(rows, size) {
   if (rows.length !== size || rows.some((row) => row.current == null)) return null;
   return rows.reduce((sum, row) => sum + row.current, 0);
 }
+
+// Manual corrections never move cash. Only a transfer or an explicit bank edit can do that.
+export function correctPick(squad, index, changes) {
+  return {
+    ...squad,
+    picks: squad.picks.map((pick, i) => (i === index ? { ...pick, ...changes } : pick)),
+  };
+}

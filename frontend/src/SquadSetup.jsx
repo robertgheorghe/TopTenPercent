@@ -5,7 +5,9 @@ import { clubCounts, currentPlayers, transferPreview } from "./scouting.js";
 import { requestJSON } from "./api.js";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { correctPick } from "./values.js";
 import SquadDetails from "./SquadDetails.jsx";
+import { playerValues, squadValue } from "./values.js";
 
 import WorkspaceHeader from "./WorkspaceHeader.jsx";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -59,11 +61,13 @@ function SquadForm({ catalog, squad }) {
     ...new Set(owned.filter((player) => counts.get(player.clubId) > 3).map((player) => player.club)),
   ];
   const bank = draft.bank === "" ? null : toTenths(draft.bank);
-  const { sales, total, combined } = valuation(draft.picks, marketPrices.prices, bank);
+  const { sales } = valuation(draft.picks, marketPrices.prices, bank);
   const transfer = preview && transferPreview(draft.picks, active, bank, preview);
-  const pitchValues = transfer
-    ? valuation(transfer.picks, marketPrices.prices, transfer.bank)
-    : { total, combined };
+  const pitchPicks = transfer?.picks ?? draft.picks;
+  const pitchSales = transfer
+    ? valuation(transfer.picks, marketPrices.prices, transfer.bank).sales
+    : sales;
+  const pitchRows = playerValues(pitchPicks, marketPrices.prices, pitchSales);
   const nextOpen = draft.picks.findIndex((pick) => !pick.player);
   const season = `${catalog.season}/${String(catalog.season + 1).slice(-2)}`;
   const captured = new Intl.DateTimeFormat("en-GB", {
@@ -95,13 +99,6 @@ function SquadForm({ catalog, squad }) {
     setConfirmExcess(false);
     setNotice("");
     setError("");
-  }
-
-  function updatePick(index, changes) {
-    update({
-      ...draft,
-      picks: draft.picks.map((pick, i) => (i === index ? { ...pick, ...changes } : pick)),
-    });
   }
 
   function closeBankEditor() {
@@ -210,9 +207,14 @@ function SquadForm({ catalog, squad }) {
     setPriceEditorKey(0);
     setPreview(null);
     setActive(null);
-    requestAnimationFrame(() =>
-      document.getElementById(`squad-slot-${active}`)?.focus({ preventScroll: true }),
-    );
+    if (priceEditorKey > 0) {
+      setTab("values");
+      requestAnimationFrame(() => document.getElementById(`purchase-price-${active}`)?.focus());
+    } else {
+      requestAnimationFrame(() =>
+        document.getElementById(`squad-slot-${active}`)?.focus({ preventScroll: true }),
+      );
+    }
   }
 
   function selectSlot(index, keyboard) {
@@ -305,21 +307,21 @@ function SquadForm({ catalog, squad }) {
                   marketData={marketPrices}
                   saving={saving}
                   refreshing={refreshing}
-                  onConfirm={(pick) => updatePick(active, pick)}
+                  onConfirm={(changes) => update(correctPick(draft, active, changes))}
                   onClose={closePicker}
                 />
               </div>
             )}
             <Pitch
-              picks={transfer?.picks ?? draft.picks}
+              picks={pitchPicks}
+              prices={marketPrices.prices}
+              currentValue={squadValue(pitchRows, slots.length)}
               players={playersById}
               active={active}
               onSelect={selectSlot}
               disabled={saving || editingBank || Boolean(preview)}
               preview={Boolean(preview)}
-              total={pitchValues.total}
               bank={transfer ? transfer.bank : bank}
-              combined={pitchValues.combined}
             />
           </div>
           {!preview && (
@@ -443,7 +445,6 @@ function SquadForm({ catalog, squad }) {
           players={playersById}
           picks={draft.picks}
           bank={bank}
-          total={total}
           dirty={dirty}
           preview={preview}
           onEdit={

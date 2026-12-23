@@ -220,7 +220,7 @@ export default function SquadPicker({
   function escape(event) {
     if (event.key !== "Escape" || saving) return;
     event.preventDefault();
-    if (preview) return close();
+    if (preview || editPrice) return close();
     if (entry) {
       if (candidate) setEntry(null);
       else returnToList(entry.id);
@@ -238,7 +238,8 @@ export default function SquadPicker({
       priceInput.current.focus();
       return;
     }
-    onConfirm({ player: String(entry.id), price: toMillions(toTenths(entry.price.trim())) });
+    const price = toMillions(toTenths(entry.price.trim()));
+    onConfirm(editing ? { price } : { player: String(entry.id), price });
     close();
   }
 
@@ -323,7 +324,7 @@ export default function SquadPicker({
         <header className="squad-picker-head">
           <h1 id="squad-picker-title">{editing ? "Edit purchase price" : slot.name}</h1>
           <button ref={closeButton} disabled={saving} type="button" onClick={close}>
-            Back to pitch
+            {editPrice ? "Back to Player values" : "Back to pitch"}
           </button>
         </header>
       )}
@@ -370,7 +371,7 @@ export default function SquadPicker({
           )}
           {editing && <p>Use Save squad to keep this correction. Your bank and history stay the same.</p>}
           <div className="squad-price-actions">
-            <button type="button" onClick={() => returnToList(entry.id)}>
+            <button type="button" onClick={() => editPrice ? close() : returnToList(entry.id)}>
               Back
             </button>
             <button className="squad-primary" type="submit">

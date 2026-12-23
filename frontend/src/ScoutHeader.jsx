@@ -134,7 +134,7 @@ export default function ScoutHeader({
                 <dl className="guide">
                   {[
                     ["Purchase price", toTenths(current.price), "PP"],
-                    ["Current price", currentPrice, "CP"],
+                    ["Current price", currentPrice],
                     ...amounts,
                   ].map(([name, amount, abbreviation]) => (
                     <div key={name}>

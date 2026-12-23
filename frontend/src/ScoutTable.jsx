@@ -6,7 +6,7 @@ import Shirt from "./Shirt.jsx";
 import { priceLabel } from "./prices.js";
 
 export const columns = {
-  price: ["CP", "Current price"],
+  price: ["Price", "Current price"],
   ownership: ["Sel. %", "Percentage of FPL managers who selected this player"],
   form: ["Form", "Average points over the last five appearances, or fewer if available"],
   points_per_game: ["PPG", "Points per game, calculated over appearances"],

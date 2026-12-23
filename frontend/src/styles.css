@@ -485,7 +485,7 @@ thead th {
 }
 .ledger {
   height: var(--foot);
-  gap: 38px;
+  gap: clamp(12px, 2vw, 38px);
   padding: 0 4px;
 }
 .ledger span:last-child {
