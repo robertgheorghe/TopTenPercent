@@ -1,0 +1,36 @@
+import { toTenths } from "./prices.js";
+
+export function playerValues(picks, market, sales) {
+  return picks.flatMap(({ player, price }, index) => {
+    if (!player) return [];
+    const purchase = toTenths(price);
+    const current = market[player] ?? null;
+    return [
+      {
+        player,
+        index,
+        purchase,
+        current,
+        selling: sales[index],
+        change: current == null ? null : current - purchase,
+      },
+    ];
+  });
+}
+
+export function sortedValues(rows, key, ascending, players) {
+  if (!key) return rows;
+  const value = (row) => (key === "player" ? players.get(row.player)?.name : row[key]);
+  return [...rows].sort((a, b) => {
+    const x = value(a),
+      y = value(b);
+    if (x == null || y == null) return Number(x == null) - Number(y == null);
+    const diff = typeof x === "string" ? x.localeCompare(y, "en") : x - y;
+    return ascending ? diff : -diff;
+  });
+}
+
+export function squadValue(rows, size) {
+  if (rows.length !== size || rows.some((row) => row.current == null)) return null;
+  return rows.reduce((sum, row) => sum + row.current, 0);
+}

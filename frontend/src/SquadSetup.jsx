@@ -3,6 +3,8 @@ import SquadPicker, { mobilePicker } from "./SquadPicker.jsx";
 import { amountError, toMillions, toTenths, valuation } from "./prices.js";
 import { clubCounts, currentPlayers, transferPreview } from "./scouting.js";
 import { requestJSON } from "./api.js";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import SquadDetails from "./SquadDetails.jsx";
 
 import WorkspaceHeader from "./WorkspaceHeader.jsx";
@@ -25,6 +27,7 @@ function draftFrom(squad) {
 function SquadForm({ catalog, squad }) {
   const [draft, setDraft] = useState(() => draftFrom(squad));
   const [saved, setSaved] = useState(squad);
+  const [priceEditorKey, setPriceEditorKey] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [preview, setPreview] = useState(null);
   const [discarding, setDiscarding] = useState(false);
@@ -204,6 +207,7 @@ function SquadForm({ catalog, squad }) {
   }
 
   function closePicker() {
+    setPriceEditorKey(0);
     setPreview(null);
     setActive(null);
     requestAnimationFrame(() =>
@@ -213,6 +217,7 @@ function SquadForm({ catalog, squad }) {
 
   function selectSlot(index, keyboard) {
     if (active !== index) {
+      setPriceEditorKey(0);
       setPreview(null);
       setActive(index);
     } else if (keyboard) document.getElementById("squad-search")?.focus();
@@ -258,10 +263,34 @@ function SquadForm({ catalog, squad }) {
             </div>
           )}
           <div className="workspace">
+            {!saved && active === null && (
+              <section className="setup-guide">
+                <h1>Set up your squad</h1>
+                <p role="status">
+                  {chosen.size} of {slots.length} players selected
+                </p>
+                <progress max={slots.length} value={chosen.size} aria-label="Players selected" />
+                {nextOpen !== -1 ? (
+                  <>
+                    <p>Choose a player for each position and enter their purchase price from FPL.</p>
+                    <Button disabled={editingBank || saving} onClick={() => selectSlot(nextOpen, true)}>
+                      Add {slots[nextOpen].name.toLowerCase()}
+                    </Button>
+                  </>
+                ) : (
+                  <p>
+                    {bank == null
+                      ? "Set your bank balance below, even if it is zero."
+                      : "Check your players and bank, then select Save squad."}
+                  </p>
+                )}
+              </section>
+            )}
             {active !== null && (
               <div className="squad-picker-home">
                 <SquadPicker
-                  key={active}
+                  key={active + "-" + priceEditorKey}
+                  editPrice={priceEditorKey > 0}
                   visible={tab === "transfers"}
                   season={catalog.season}
                   slot={slots[active]}
@@ -338,7 +367,10 @@ function SquadForm({ catalog, squad }) {
                     <>
                       <label htmlFor="squad-bank">Cash in the bank (£m)</label>
                       <div className="squad-bank-controls">
-                        <input
+                        <Input
+                          onKeyDown={(event) => {
+                            if (event.key === "Escape") closeBankEditor();
+                          }}
                           id="squad-bank"
                           ref={bankInput}
                           type="text"
@@ -374,6 +406,7 @@ function SquadForm({ catalog, squad }) {
                         type="button"
                         disabled={saving}
                         onClick={() => {
+                          setPriceEditorKey(0);
                           setActive(null);
                           setBankEdit(draft.bank);
                           setError("");
@@ -409,6 +442,19 @@ function SquadForm({ catalog, squad }) {
         <SquadDetails
           players={playersById}
           picks={draft.picks}
+          bank={bank}
+          total={total}
+          dirty={dirty}
+          preview={preview}
+          onEdit={
+            preview || editingBank || saving || refreshing
+              ? null
+              : (index) => {
+                  setPriceEditorKey((key) => key + 1);
+                  setActive(index);
+                  setTab("transfers");
+                }
+          }
           sales={sales}
           market={marketPrices.prices}
           history={saved?.history ?? []}
@@ -462,7 +508,7 @@ export default function SquadSetup() {
           <p className="error" role="alert">
             Couldn’t load the squad.
           </p>
-          <button
+          <Button
             type="button"
             onClick={() => {
               setFailed(false);
@@ -470,7 +516,7 @@ export default function SquadSetup() {
             }}
           >
             Retry loading squad
-          </button>
+          </Button>
         </>
       ) : !result ? (
         <p role="status">Loading squad…</p>

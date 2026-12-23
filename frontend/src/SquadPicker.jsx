@@ -6,6 +6,8 @@ import TransferReview from "./TransferReview.jsx";
 import useReplacementBudget from "./useReplacementBudget.js";
 
 import { Search, X } from "lucide-react";
+import Shirt from "./Shirt.jsx";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import Segment from "./Segment.jsx";
@@ -51,6 +53,7 @@ function NoResults({ reason, over, showAll, clear, query, loading }) {
 export default function SquadPicker({
   season,
   slot,
+  editPrice,
   current,
   bank,
   players,
@@ -67,7 +70,9 @@ export default function SquadPicker({
   visible,
 }) {
   const [query, setQuery] = useState("");
-  const [entry, setEntry] = useState(null);
+  const [entry, setEntry] = useState(() =>
+    editPrice && current ? { id: current.player.id, mode: "price", price: current.price } : null,
+  );
   const [candidateId, setCandidateId] = useState(null);
   const [correcting, setCorrecting] = useState(false);
   const candidate = players.find((player) => player.id === candidateId);
@@ -249,8 +254,11 @@ export default function SquadPicker({
   }
 
   useLayoutEffect(() => {
-    priceInput.current?.focus();
-  }, [entry?.id]);
+    if (visible) {
+      priceInput.current?.focus();
+      priceInput.current?.select();
+    }
+  }, [entry?.id, visible]);
   const selected = entry && players.find((player) => player.id === entry.id);
 
   let budgetStatus = "";
@@ -335,10 +343,11 @@ export default function SquadPicker({
       ) : entry ? (
         <form className="squad-price-entry" onSubmit={confirm} noValidate>
           <p className="squad-picked-player">
+            <Shirt player={selected} />
             <strong>{selected.full_name}</strong> · {selected.club}
           </p>
           <label htmlFor="squad-purchase-price">Purchase price (£m)</label>
-          <input
+          <Input
             ref={priceInput}
             id="squad-purchase-price"
             inputMode="decimal"
@@ -353,12 +362,13 @@ export default function SquadPicker({
             }}
             required
           />
-          <p id="squad-purchase-guide">Enter what you paid, with up to one decimal place.</p>
+          <p id="squad-purchase-guide">Use the purchase price from FPL, with up to one decimal place.</p>
           {error && (
             <p className="error" id="squad-purchase-error" role="alert">
               {error}
             </p>
           )}
+          {editing && <p>Use Save squad to keep this correction. Your bank and history stay the same.</p>}
           <div className="squad-price-actions">
             <button type="button" onClick={() => returnToList(entry.id)}>
               Back

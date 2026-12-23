@@ -47,7 +47,9 @@ The app never submits transfers to FPL. Undo is available until confirmation.
 
 Use **Price details** for **Edit purchase price** or **Correct pick**.
 Save manual corrections with **Save squad**. They stay out of transfer history.
-**Player values** shows purchase price (PP), current price (CP) and selling price (SP).
+In **Player values**, sort by purchase price (PP), current price (CP),
+selling price (SP) or price change. Select a purchase price to correct it.
+**History** groups confirmed transfers by the month they were recorded.
 
 ## Development
 

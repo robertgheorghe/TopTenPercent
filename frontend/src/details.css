@@ -1,0 +1,292 @@
+.squad-details {
+  max-width: 1070px;
+  margin: clamp(18px, 4vh, 40px) auto;
+  font-size: 14px;
+}
+.squad-details header,
+.identity,
+.impact strong,
+.movement > div,
+.value-list thead button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.squad-details header {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.squad-details header span,
+.squad-details p,
+.squad-details dt,
+.history-month time {
+  color: var(--quiet);
+}
+.squad-details p {
+  margin: 10px 0;
+  line-height: 1.5;
+}
+.details-empty {
+  margin-top: 28px;
+  padding: 30px 0;
+  border-top: 1px solid var(--rule);
+}
+.details-empty h2 {
+  font-size: 21px;
+}
+.value-totals {
+  display: flex;
+  gap: clamp(25px, 6vw, 88px);
+  padding: 18px 0;
+  margin: 18px 0 8px;
+  border-block: 1px solid var(--rule);
+}
+.value-totals dd {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.value-totals div:last-child dd {
+  color: var(--blue);
+}
+.value-list {
+  table-layout: fixed;
+}
+.value-list :is(td, th) {
+  text-align: right;
+  padding: 5px 8px;
+}
+.value-list th:first-child {
+  width: 32%;
+  text-align: left;
+}
+.value-list thead button {
+  width: 100%;
+  justify-content: end;
+  gap: 5px;
+  min-height: 36px;
+  font-weight: 600;
+  color: var(--quiet);
+}
+.value-list thead th:first-child button {
+  justify-content: start;
+}
+.value-list thead svg {
+  width: 14px;
+}
+.value-list [aria-sort] button,
+.value-list thead button:hover,
+.value-list td button {
+  color: var(--blue);
+}
+.value-list button:focus-visible {
+  outline-offset: -2px;
+}
+.value-list td button {
+  padding-inline: 3px;
+  gap: 4px;
+}
+.value-list td button svg {
+  width: 13px;
+}
+.value-list tbody tr {
+  height: 52px;
+}
+.value-list tbody tr:hover {
+  background: var(--tint);
+}
+.identity {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.identity .shirt {
+  width: 31px;
+  flex: none;
+}
+.identity small {
+  display: block;
+  font-size: 12px;
+}
+.squad-details [data-direction="+"] {
+  color: #006649;
+  font-weight: 650;
+}
+.squad-details [data-direction="−"] {
+  color: var(--color-destructive);
+  font-weight: 650;
+}
+.squad-details .compact {
+  display: none;
+}
+.history-month h2 {
+  font-size: 19px;
+  margin-top: 30px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--ink);
+}
+.history-month li {
+  display: grid;
+  grid-template-columns: 130px 1fr 190px;
+  align-items: center;
+  gap: 24px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.movement {
+  display: grid;
+  gap: 12px;
+}
+.movement > div > small {
+  width: 28px;
+  flex: none;
+  font-weight: 650;
+}
+.movement > div:last-child > small {
+  color: #006649;
+}
+.movement > div > span:last-child {
+  margin-left: auto;
+  text-align: right;
+  flex: none;
+}
+.movement > div > span:last-child small {
+  margin-right: 15px;
+}
+.impact {
+  border-left: 1px solid var(--rule);
+  padding-left: 24px;
+  display: grid;
+  gap: 3px;
+}
+.impact svg {
+  width: 16px;
+  height: 16px;
+  color: var(--quiet);
+}
+@media (max-width: 900px) {
+  .history-month li {
+    grid-template-columns: 1fr 180px;
+    gap: 12px;
+  }
+  .history-month time {
+    grid-column: 1/-1;
+    font-size: 13px;
+  }
+  .movement > div > span:last-child small {
+    display: block;
+    margin: 0;
+  }
+  .value-list :is(td, th) {
+    padding-inline: 3px;
+  }
+  .value-list th:first-child {
+    width: 25%;
+  }
+}
+@media (max-width: 760px) {
+  .value-list .unit {
+    display: none;
+  }
+  .value-list .compact {
+    display: inline;
+  }
+  .squad-details p.compact {
+    display: block;
+    font-size: 12px;
+  }
+  .value-list th:first-child {
+    width: 34%;
+  }
+  .value-list td button {
+    min-height: 44px;
+  }
+  .value-list thead button {
+    min-height: 44px;
+    gap: 1px;
+  }
+  .value-list thead svg {
+    width: 12px;
+  }
+  .squad-details header span {
+    font-size: 12px;
+  }
+  .squad-details h1 {
+    font-size: 23px;
+  }
+  .value-totals {
+    justify-content: space-between;
+    gap: 5px;
+    font-size: 12px;
+    padding: 12px 0;
+  }
+  .value-totals dd {
+    font-size: 18px;
+  }
+  .value-list td button svg {
+    display: none;
+  }
+  .value-list td button {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+@media (max-width: 600px) {
+  .history-month li {
+    grid-template-columns: 1fr;
+  }
+  .impact {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    border: 0;
+    padding: 10px 0 0;
+    border-top: 1px solid var(--rule);
+  }
+  .impact strong {
+    margin-left: auto;
+    gap: 4px;
+  }
+  .movement > div {
+    gap: 4px;
+  }
+  .identity {
+    gap: 5px;
+  }
+  .identity .shirt {
+    width: 24px;
+  }
+  .value-list :is(td, th, button) {
+    font-size: 13px;
+    padding-inline: 1px;
+  }
+  .value-list .identity {
+    font-size: 12px;
+  }
+  .value-list .identity small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 380px) {
+  .value-list th:first-child {
+    width: 38%;
+  }
+  .value-list .identity {
+    display: block;
+  }
+  .value-list .identity .shirt {
+    float: left;
+    margin-right: 3px;
+    width: 19px;
+  }
+  .value-list .identity small {
+    clear: both;
+  }
+  .value-list thead th:not([aria-sort]) svg {
+    display: none;
+  }
+  .squad-details h1 {
+    font-size: 21px;
+  }
+}

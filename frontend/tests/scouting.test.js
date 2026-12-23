@@ -1,3 +1,4 @@
+import { playerValues, sortedValues, squadValue } from "../src/values.js";
 import { chartScale, pointDifference, weekLabel } from "../src/comparison.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -148,4 +149,27 @@ test("preview projects only the selected pick and leaves the original squad inta
   assert.equal(project({ sellingPrice: null }).bank, null);
   assert.equal(transferPreview(picks, 0, null, move).bank, null);
   assert.deepEqual(picks[0], { player: "3", price: "5.0" });
+});
+
+test("player values distinguish market change from selling profit and preserve slot order", () => {
+  const picks = [{ player: "3", price: "5.0" }, { player: "4", price: "6.2" }];
+  const rows = playerValues(picks, { 3: 53, 4: 60 }, [51, 60]);
+  assert.deepEqual(rows.map(row => row.change), [3, -2]);
+  assert.equal(squadValue(rows, 2), 113);
+  assert.equal(squadValue(rows, 15), null);
+  const sorted = sortedValues(rows, "selling", false);
+  assert.deepEqual(sorted.map(row => row.index), [1, 0]);
+  assert.equal(rows[0].selling, 51);
+});
+
+test("missing prices stay last in both directions and never count as zero", () => {
+  const rows = playerValues([
+    { player: "", price: "" }, { player: "1", price: "5.0" }, { player: "2", price: "5.0" },
+  ], { 2: 50 }, [null, null, 50]);
+  assert.equal(squadValue(rows, 2), null);
+  for (const direction of [true, false]) {
+    const sorted = sortedValues(rows, "change", direction);
+    assert.deepEqual(sorted.map(row => row.change), [0, null]);
+    assert.equal(sorted[0].index, 2);
+  }
 });
