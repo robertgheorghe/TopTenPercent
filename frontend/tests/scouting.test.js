@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { candidates, currentPlayers, shortlist, reviewAmounts, sameRevision } from "../src/scouting.js";
+import { emptyReason, candidates, currentPlayers, shortlist, reviewAmounts, sameRevision } from "../src/scouting.js";
 import { amountError, toMillions, toTenths, valuation } from "../src/prices.js";
 
 const players = currentPlayers(["ARS", "ARS", "ARS", "EVE", "ARS", "FUL", "MCI", "BOU", "LIV"]
@@ -97,4 +97,20 @@ test("completed move allows both actual prices even without a market", () => {
   assert.deepEqual(reviewAmounts({ bank: 4, saleEdit: "5.2", costEdit: "5.4" }),
     { sale: 52, cost: 54, after: 2 });
   assert.equal(reviewAmounts({ bank: 4, saleEdit: "5.22", costEdit: "5.4" }).after, null);
+});
+
+test("club names and codes search the refreshed club, with eligibility unchanged", () => {
+  assert.deepEqual(search({ query: "Manchester City" }), [7]);
+  assert.deepEqual(search({ query: "Arsenal" }), [5]);
+  assert.deepEqual(search({ query: "Fulham", affordableOnly: true }), []);
+});
+
+test("explain no matches without treating a missing price as zero", () => {
+  const explain = query => emptyReason(players, pool, owned, 3, query, market.prices, 56);
+  assert.deepEqual(explain("Fulham"), { reason: "budget", over: 1 });
+  assert.deepEqual(explain("BOU"), { reason: "budget", over: null });
+  assert.equal(explain("LIV").reason, "position");
+  assert.equal(explain("EVE").reason, "owned");
+  assert.equal(explain("zzzz").reason, "missing");
+  assert.equal(emptyReason(players, candidates(players, owned, 3, 4), owned, 3, "ARS", market.prices, 56).reason, "club");
 });

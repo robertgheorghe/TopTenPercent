@@ -64,7 +64,7 @@ export default function TransferReview({
             }} />
           <small id={id + "-guide"}>
             {invalid || (price == null ? "Enter the actual amount."
-              : `${isSale ? "Calculated sale" : "Market price"} ${priceLabel(price)}`)}
+              : `${isSale ? "Calculated selling price" : "Current price"} ${priceLabel(price)}`)}
           </small>
         </> : <><span>{label}</span><strong>{priceLabel(price)}</strong></>}
       </div>
@@ -93,7 +93,7 @@ export default function TransferReview({
       <div className="squad-replacement-budget squad-bank-preview">
         <dl>
           <div><dt>Bank before</dt><dd>{bank == null ? "Not set" : priceLabel(bank)}</dd></div>
-          <div><dt>Max buy</dt><dd>{priceLabel(bank != null && sale > 0 && Number.isInteger(sale) ? bank + sale : null)}</dd></div>
+          <div><dt>Max price</dt><dd>{priceLabel(bank != null && sale > 0 && Number.isInteger(sale) ? bank + sale : null)}</dd></div>
           <div><dt>Bank after</dt><dd><strong aria-live="polite">
             {after < 0 ? `Over by ${priceLabel(-after)}` : invalidBalance ? "Too large" : priceLabel(after)}
           </strong></dd></div>

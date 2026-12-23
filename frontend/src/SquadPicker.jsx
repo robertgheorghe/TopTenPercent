@@ -1,33 +1,80 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import PlayerComparison from "./PlayerComparison.jsx";
 import { amountError, priceLabel, toMillions, toTenths } from "./prices.js";
-import { candidates, shortlist } from "./scouting.js";
+import { candidates, emptyReason, shortlist } from "./scouting.js";
 import TransferReview from "./TransferReview.jsx";
 import useReplacementBudget from "./useReplacementBudget.js";
 
-const mobilePicker = "(max-width: 44rem)";
-const statLabels = {
-  total_points: "Total points",
-  points_per_game: "Points per appearance",
-  form: "Form (last 5 apps)",
-  ownership: "Ownership %",
-};
+import { Search, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import Segment from "./Segment.jsx";
+import ScoutTable, { columns } from "./ScoutTable.jsx";
+import ScoutHeader from "./ScoutHeader.jsx";
+
+export const mobilePicker = "(max-width: 960px)";
+
+function NoResults({ reason, over, showAll, clear, query, loading }) {
+  if (loading) return null;
+  const message = {
+    budget: over == null ? "Affordability unavailable" : "No matches in budget",
+    missing: "No matching players",
+    position: "No matches in this position",
+    owned: "Already in your squad",
+    club: "Club limit reached",
+  };
+  return (
+    <div className="zero" role="status">
+      <h3>{message[reason]}</h3>
+      {over > 0 && <p>The cheapest match is {priceLabel(over)} above your maximum price.</p>}
+      {reason === "club" && (
+        <p>Choose an outgoing player from the club at its limit. Show all only changes the budget filter.</p>
+      )}
+      {reason === "position" && <p>Select another position in your squad.</p>}
+      {reason === "missing" && <p>Try another name or club.</p>}
+      <div className="search-actions">
+        {reason === "budget" && (
+          <Button variant="outline" onClick={showAll}>
+            Show all prices
+          </Button>
+        )}
+        {query && (
+          <Button variant="outline" onClick={clear}>
+            Clear search
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export default function SquadPicker({
-  season, slot, current, bank, players, owned, marketData, onClose, onConfirm,
-  logMode, onLog, saving, refreshing,
+  season,
+  slot,
+  current,
+  bank,
+  players,
+  owned,
+  marketData,
+  onClose,
+  onConfirm,
+  logMode,
+  onLog,
+  saving,
+  refreshing,
+  visible,
 }) {
   const [query, setQuery] = useState("");
   const [entry, setEntry] = useState(null);
   const [candidateId, setCandidateId] = useState(null);
   const [correcting, setCorrecting] = useState(false);
-  const candidate = players.find(player => player.id === candidateId);
+  const candidate = players.find((player) => player.id === candidateId);
   const scouting = Boolean(current && !correcting && !logMode);
   const manual = !current || correcting;
   const busy = saving || refreshing;
   const [weeks, setWeeks] = useState(6);
   const [stat, setStat] = useState("total_points");
-  const [sort, setSort] = useState({ column: current ? "stat" : "price", ascending: false });
+  const [sort, setSort] = useState({ column: current && !logMode ? "stat" : "price", ascending: false });
   const [error, setError] = useState("");
   const [showAll, setShowAll] = useState(false);
   const dialog = useRef(null);
@@ -38,28 +85,40 @@ export default function SquadPicker({
   const resultList = useRef(null);
   const { prices: marketPrices, stats } = marketData;
   const currentPrice = current ? marketPrices[current.player.id] : null;
-  const { sellingPrice, budget, loading, error: budgetError, retry } = useReplacementBudget(
-    current ? toTenths(current.price) : null, currentPrice, bank,
-  );
+  const {
+    sellingPrice,
+    budget,
+    loading,
+    error: budgetError,
+    retry,
+  } = useReplacementBudget(current ? toTenths(current.price) : null, currentPrice, bank);
   const editing = entry?.mode === "price";
   const reviewing = entry?.mode === "log" || entry?.mode === "draft";
   const affordableOnly = scouting && !showAll;
   const pool = candidates(players, owned, slot.position, current?.player.id, manual);
-  const eligible = player => pool.some(item => item.id === player.id);
+  const eligible = (player) => pool.some((item) => item.id === player.id);
   const results = shortlist(pool, marketData, {
-    query, affordableOnly, budget, sort: scouting ? sort : { column: "price", ascending: false }, stat,
+    query,
+    affordableOnly,
+    budget,
+    sort,
+    stat,
   });
 
   useLayoutEffect(() => {
+    if (!visible) return;
     const picker = dialog.current;
     const mobile = window.matchMedia(mobilePicker);
     function showPicker() {
       if (picker.open) picker.close();
-      if (mobile.matches) picker.showModal();
-      else picker.show();
-      const focusTarget = priceInput.current ||
-        (mobile.matches ? closeButton.current : search.current);
-      focusTarget?.focus({ preventScroll: true });
+      if (mobile.matches) {
+        picker.showModal();
+        closeButton.current?.focus({ preventScroll: true });
+      } else {
+        picker.open = true;
+        if (document.activeElement?.id.startsWith("squad-slot-"))
+          search.current?.focus({ preventScroll: true });
+      }
     }
     showPicker();
     mobile.addEventListener("change", showPicker);
@@ -67,7 +126,25 @@ export default function SquadPicker({
       mobile.removeEventListener("change", showPicker);
       if (picker.open) picker.close();
     };
-  }, []);
+  }, [visible]);
+
+  useEffect(() => {
+    if (!visible || entry || candidate) return;
+    function shortcut(event) {
+      if (
+        event.key === "/" &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.metaKey &&
+        !event.target.closest("input, textarea, select, [contenteditable], .help")
+      ) {
+        event.preventDefault();
+        search.current?.focus();
+      }
+    }
+    document.addEventListener("keydown", shortcut);
+    return () => document.removeEventListener("keydown", shortcut);
+  }, [visible, entry, candidate]);
 
   function close() {
     if (saving) return;
@@ -76,6 +153,7 @@ export default function SquadPicker({
   }
 
   function choose(player, mode = "pick") {
+    if (mode === "price") scrollPosition.current = resultList.current.scrollTop;
     setEntry({ id: player.id, mode, price: mode === "price" ? current.price : "" });
     setError("");
   }
@@ -99,19 +177,49 @@ export default function SquadPicker({
     });
   }
 
-  function sortBy(column) {
-    setSort({ column, ascending: sort.column === column && !sort.ascending });
+  function resetList() {
+    scrollPosition.current = 0;
+    if (resultList.current) resultList.current.scrollTop = 0;
   }
 
-  function sortButton(column, label) {
-    const active = sort.column === column;
-    const direction = sort.ascending ? "ascending" : "descending";
-    return (
-      <button type="button" onClick={() => sortBy(column)} aria-pressed={active}
-        aria-label={active ? `${label}, sorted ${direction}` : `Sort by ${label}`}>
-        {label}{active && <span aria-hidden="true">{sort.ascending ? " ↑" : " ↓"}</span>}
-      </button>
-    );
+  function clear() {
+    resetList();
+    setQuery("");
+    search.current?.focus();
+  }
+
+  function sortBy(key) {
+    resetList();
+    const column = key === "price" ? "price" : "stat";
+    const same = sort.column === column && (column === "price" || key === stat);
+    if (column === "stat") setStat(key);
+    setSort({ column, ascending: same ? !sort.ascending : column === "price" });
+  }
+
+  function move(event, index) {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const next = index + (event.key === "ArrowDown" ? 1 : -1);
+    if (next < 0) search.current?.focus();
+    else if (results[next]) document.getElementById("compare-" + results[next].id)?.focus();
+  }
+
+  function correct(value) {
+    setCorrecting(value);
+    setSort({ column: value ? "price" : "stat", ascending: false });
+    clear();
+  }
+
+  function escape(event) {
+    if (event.key !== "Escape" || saving) return;
+    event.preventDefault();
+    if (entry) {
+      if (candidate) setEntry(null);
+      else returnToList(entry.id);
+    } else if (candidate) returnToList(candidate.id);
+    else if (query || event.target.closest(".option")) clear();
+    else if (correcting) correct(false);
+    else close();
   }
 
   function confirm(event) {
@@ -128,60 +236,111 @@ export default function SquadPicker({
 
   async function confirmMove({ sale, cost, after }) {
     if (entry.mode === "log") {
-      await onLog({ outgoing: current.player.id, incoming: entry.id, selling_price: sale, purchase_price: cost });
+      await onLog({
+        outgoing: current.player.id,
+        incoming: entry.id,
+        selling_price: sale,
+        purchase_price: cost,
+      });
     } else {
       onConfirm({ player: String(entry.id), price: toMillions(cost) }, after);
     }
     close();
   }
 
-  useLayoutEffect(() => { priceInput.current?.focus(); }, [entry?.id]);
-  const selected = entry && players.find(player => player.id === entry.id);
+  useLayoutEffect(() => {
+    priceInput.current?.focus();
+  }, [entry?.id]);
+  const selected = entry && players.find((player) => player.id === entry.id);
 
   let budgetStatus = "";
   if (loading) budgetStatus = "Calculating budget…";
   else if (budgetError) budgetStatus = "Couldn’t calculate the budget.";
   else if (current && currentPrice == null) {
-    budgetStatus = "Use Refresh prices & stats from the pitch to check this player’s market price.";
+    budgetStatus = "Use Refresh from the pitch to check this player’s current price.";
   } else if (current && bank == null) budgetStatus = "Set the bank balance from the pitch.";
+
+  const browsing = !entry && !candidate;
+  const title = scouting
+    ? "Scout " + slot.label.toLowerCase() + "s"
+    : logMode
+      ? "Who replaced " + current.player.name + "?"
+      : correcting
+        ? "Correct pick"
+        : "Choose a " + slot.label.toLowerCase();
 
   return (
     <dialog
       ref={dialog}
       id="squad-picker"
-      className={current ? "squad-picker squad-scouting" : "squad-picker"}
+      className={browsing ? "squad-picker market" : "squad-picker review"}
       aria-labelledby="squad-picker-title"
-      onCancel={event => { event.preventDefault(); close(); }}
-      onKeyDown={event => {
-        if (event.key === "Escape" && !event.currentTarget.matches(":modal")) {
-          event.preventDefault();
-          close();
-        }
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
       }}
-      onClick={event => {
-        if (event.target === event.currentTarget &&
-            event.clientY < event.currentTarget.getBoundingClientRect().top) close();
+      onKeyDown={escape}
+      onClick={(event) => {
+        if (
+          event.target === event.currentTarget &&
+          event.clientY < event.currentTarget.getBoundingClientRect().top
+        )
+          close();
       }}
     >
-      <header className="squad-picker-head">
-        <div>
-          <h3 id="squad-picker-title">{slot.name}</h3>
-          <p>{entry?.mode === "log" ? "Log completed transfer"
-            : reviewing ? "Review replacement" : editing ? "Edit your pick"
-            : logMode ? `Who replaced ${current.player.name}?`
-            : correcting ? "Correct pick · bank stays the same"
-            : candidate ? "Compare players" : current ? "Find a replacement" : "Choose a player"}</p>
-        </div>
-        <button ref={closeButton} disabled={saving} type="button" onClick={close}>Back to pitch</button>
-      </header>
+      {browsing ? (
+        <ScoutHeader
+          current={scouting ? current : null}
+          slot={slot}
+          bank={bank}
+          currentPrice={currentPrice}
+          sellingPrice={sellingPrice}
+          budget={budget}
+          budgetStatus={budgetStatus}
+          retry={budgetError ? retry : null}
+          onEdit={() => choose(current.player, "price")}
+          onCorrect={() => correct(true)}
+          closeButton={closeButton}
+          close={close}
+          busy={saving}
+          title={title}
+        />
+      ) : (
+        <header className="squad-picker-head">
+          <div>
+            <h1 id="squad-picker-title">
+              {entry?.mode === "log"
+                ? "Log completed transfer"
+                : reviewing
+                  ? "Review replacement"
+                  : editing
+                    ? "Edit purchase price"
+                    : candidate
+                      ? "Compare players"
+                      : slot.name}
+            </h1>
+          </div>
+          <button ref={closeButton} disabled={saving} type="button" onClick={close}>
+            Back to pitch
+          </button>
+        </header>
+      )}
       {reviewing ? (
         <TransferReview
-          current={current.player} player={selected} logging={entry.mode === "log"}
-          bank={bank} sellingPrice={sellingPrice} currentPrice={currentPrice}
-          marketPrice={marketPrices[entry.id]} eligible={eligible(selected)}
-          loading={loading} budgetStatus={budgetStatus} retry={budgetError ? retry : null}
-          busy={busy} onConfirm={confirmMove}
-          onBack={() => candidate ? setEntry(null) : returnToList(entry.id)}
+          current={current.player}
+          player={selected}
+          logging={entry.mode === "log"}
+          bank={bank}
+          sellingPrice={sellingPrice}
+          currentPrice={currentPrice}
+          marketPrice={marketPrices[entry.id]}
+          eligible={eligible(selected)}
+          loading={loading}
+          budgetStatus={budgetStatus}
+          retry={budgetError ? retry : null}
+          busy={busy}
+          onConfirm={confirmMove}
+          onBack={() => (candidate ? setEntry(null) : returnToList(entry.id))}
         />
       ) : entry ? (
         <form className="squad-price-entry" onSubmit={confirm} noValidate>
@@ -189,17 +348,33 @@ export default function SquadPicker({
             <strong>{selected.full_name}</strong> · {selected.club}
           </p>
           <label htmlFor="squad-purchase-price">Purchase price (£m)</label>
-          <input ref={priceInput} id="squad-purchase-price" inputMode="decimal" autoComplete="off"
-            placeholder="5.0" value={entry.price} aria-invalid={Boolean(error)}
+          <input
+            ref={priceInput}
+            id="squad-purchase-price"
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="5.0"
+            value={entry.price}
+            aria-invalid={Boolean(error)}
             aria-describedby={error ? "squad-purchase-error" : "squad-purchase-guide"}
-            onChange={event => { setEntry({ ...entry, price: event.target.value }); setError(""); }}
-            required />
+            onChange={(event) => {
+              setEntry({ ...entry, price: event.target.value });
+              setError("");
+            }}
+            required
+          />
           <p id="squad-purchase-guide">Enter what you paid, with up to one decimal place.</p>
-          {error && <p className="error" id="squad-purchase-error" role="alert">{error}</p>}
+          {error && (
+            <p className="error" id="squad-purchase-error" role="alert">
+              {error}
+            </p>
+          )}
           <div className="squad-price-actions">
-            <button type="button" onClick={() => returnToList(entry.id)}>Back</button>
+            <button type="button" onClick={() => returnToList(entry.id)}>
+              Back
+            </button>
             <button className="squad-primary" type="submit">
-              {editing ? "Update price" : correcting ? "Correct pick" : "Confirm pick"}
+              {editing ? "Update purchase price" : correcting ? "Correct pick" : "Confirm pick"}
             </button>
           </div>
         </form>
@@ -211,146 +386,117 @@ export default function SquadPicker({
           weeks={weeks}
           setWeeks={setWeeks}
           marketData={marketData}
-          bank={bank} sellingPrice={sellingPrice} budget={budget}
-          eligible={eligible(candidate)} busy={busy}
+          bank={bank}
+          sellingPrice={sellingPrice}
+          budget={budget}
+          eligible={eligible(candidate)}
+          busy={busy}
           onBack={() => returnToList(candidate.id)}
           onChoose={() => choose(candidate, "draft")}
           onLog={onLog ? () => choose(candidate, "log") : null}
         />
       ) : (
         <>
-          {correcting && <div className="squad-current-pick">
-            <p>Replace {current.player.name} without changing cash or history.</p>
-            <button type="button" onClick={() => { setCorrecting(false); setQuery(""); search.current?.focus(); }}>
-              Cancel correction
-            </button>
-          </div>}
-          {scouting && (
-            <>
-              <div className="squad-current-pick">
-                <div>
-                  <strong>{current.player.full_name} · {current.player.club}</strong>
-                  <small>Paid £{current.price}m · Market {priceLabel(currentPrice)}</small>
-                </div>
-                <div className="pick-options">
-                  <button type="button" onClick={() => choose(current.player, "price")}>Edit price</button>
-                  <button type="button" onClick={() => { setCorrecting(true); setQuery(""); search.current?.focus(); }}>
-                    Correct pick
-                  </button>
-                </div>
-              </div>
-              <div className="squad-replacement-budget">
-                <dl>
-                  <div><dt>Selling price</dt><dd>{priceLabel(sellingPrice)}</dd></div>
-                  <div><dt>Bank</dt><dd>{bank == null ? "Not set" : priceLabel(bank)}</dd></div>
-                  <div><dt>Max buy price</dt><dd><strong>{priceLabel(budget)}</strong></dd></div>
-                </dl>
-                {budgetStatus && <p role="status">{budgetStatus}</p>}
-                {budgetError && <button type="button" onClick={retry}>Retry budget</button>}
-              </div>
-            </>
-          )}
-          <div className="squad-search">
-            {scouting && (
-              <div className="squad-affordability" role="group" aria-label="Replacement filters">
-                <button type="button" aria-pressed={!showAll} onClick={() => setShowAll(false)}>
-                  Affordable only
-                </button>
-                <button type="button" aria-pressed={showAll} onClick={() => setShowAll(true)}>
-                  Show all
-                </button>
-              </div>
-            )}
-            <label htmlFor="squad-search">Search players</label>
-            <input
-              id="squad-search"
-              ref={search}
-              type="search"
-              placeholder="Player or club code"
-              autoComplete="off"
-              value={query}
-              onKeyDown={event => {
-                if (event.key === "ArrowDown" && results.length) {
-                  event.preventDefault();
-                  resultList.current?.firstElementChild?.focus();
-                }
-              }}
-              onChange={event => setQuery(event.target.value)}
-            />
-            {scouting && (
-              <div className="squad-stat-select">
-                <label htmlFor="squad-scout-stat">Shortlist stat</label>
-                <select id="squad-scout-stat" value={stat} onChange={event => {
-                  setStat(event.target.value);
-                  setSort({ column: "stat", ascending: false });
-                }}>
-                  {Object.entries(statLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-                </select>
-              </div>
-            )}
-            <div className={scouting ? "squad-result-heading squad-scout-row" : "squad-result-heading"}>
-              <p role="status">{results.length} {results.length === 1 ? "player" : "players"}</p>
-              {results.length > 0 && (scouting
-                ? <>{sortButton("price", "Market price")}{sortButton("stat", statLabels[stat])}</>
-                : <p>Market price</p>)}
+          {correcting && (
+            <div className="squad-current-pick">
+              <p>Replace {current.player.name} without changing cash or history.</p>
+              <Button variant="outline" onClick={() => correct(false)}>
+                Cancel correction
+              </Button>
             </div>
-          </div>
-          <div className="squad-results" ref={resultList} key={`${scouting}:${showAll}:${query}:${stat}:${sort.column}:${sort.ascending}`}
-            onKeyDown={event => {
-              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                event.preventDefault();
-                const sibling = event.key === "ArrowDown" ? event.target.nextElementSibling : event.target.previousElementSibling;
-                (sibling || search.current)?.focus();
-              }
-            }}>
-            {results.length ? results.map(player => (
-              <button key={player.id} type="button"
-                className={scouting ? "squad-result squad-scout-row" : "squad-result"}
-                id={`compare-${player.id}`}
-                aria-label={scouting ? `Compare ${player.full_name}, ${player.club}` : undefined}
-                aria-describedby={scouting ? `scout-price-${player.id} scout-stat-${player.id}` : undefined}
-                onClick={() => openResult(player)}>
-                {scouting ? (
-                  <span className="squad-scout-name">
-                    <strong title={player.full_name}>{player.name}</strong>
-                    <small>{player.club} · Compare</small>
-                  </span>
+          )}
+          <div className="filters">
+            <InputGroup>
+              <InputGroupInput
+                ref={search}
+                type="text"
+                role="searchbox"
+                id="squad-search"
+                aria-keyshortcuts="/"
+                aria-label="Search player or club"
+                aria-description="Use Down Arrow for results."
+                placeholder="Search player or club"
+                autoComplete="off"
+                value={query}
+                onKeyDown={(event) => move(event, -1)}
+                onChange={(event) => {
+                  resetList();
+                  setQuery(event.target.value);
+                }}
+              />
+              <InputGroupAddon>
+                <Search />
+              </InputGroupAddon>
+              <InputGroupAddon align="inline-end">
+                {query ? (
+                  <InputGroupButton aria-label="Clear search" onClick={clear}>
+                    <X />
+                  </InputGroupButton>
                 ) : (
-                  <>
-                    <span className="squad-club">{player.club}</span>
-                    <strong title={player.full_name}>{player.name}</strong>
-                  </>
+                  <kbd aria-hidden="true">/</kbd>
                 )}
-                <span className="squad-market-price" id={scouting ? `scout-price-${player.id}` : undefined}>
-                  {priceLabel(marketPrices[player.id])}
-                  {scouting && showAll && budget !== null && marketPrices[player.id] > budget && <small>Over budget</small>}
-                </span>
-                {scouting && <span className="squad-stat-value" id={`scout-stat-${player.id}`}>
-                  {stats[player.id]?.[stat] == null ? <abbr title="Unavailable">—</abbr>
-                    : stat === "total_points" ? stats[player.id][stat]
-                      : `${stats[player.id][stat].toFixed(1)}${stat === "ownership" ? "%" : ""}`}
-                  {stats[player.id]?.unreconciled && ["points_per_game", "form"].includes(stat) &&
-                    <small>Unverified</small>}
-                  {stats[player.id]?.appearances > 0 && ["points_per_game", "form"].includes(stat) &&
-                    <small>{stat === "form" ? Math.min(5, stats[player.id].appearances) : stats[player.id].appearances} apps</small>}
-                </span>}
-              </button>
-            )) : !(affordableOnly && loading) && (
-              <div className="squad-no-results">
-                <strong>{affordableOnly
-                  ? budget === null ? "Affordability unavailable" : "No affordable players found"
-                  : "No players found"}</strong>
-                {!manual && !pool.length && <p>Choose an outgoing player from the club over the limit, or check your squad.</p>}
-                {affordableOnly && pool.length > 0 && <p>Use Show all to browse eligible players.</p>}
-                {query.trim() && (
-                  <>
-                    <p>Try another player name or club code.</p>
-                    <button type="button" onClick={() => { setQuery(""); search.current.focus(); }}>Clear search</button>
-                  </>
-                )}
-              </div>
+              </InputGroupAddon>
+            </InputGroup>
+            {scouting && (
+              <Segment
+                label="Budget filter"
+                value={showAll ? "all" : "afford"}
+                choices={[
+                  ["afford", "Affordable"],
+                  ["all", "Show all"],
+                ]}
+                onChange={(value) => {
+                  resetList();
+                  setShowAll(value === "all");
+                }}
+              />
+            )}
+            {scouting && (
+              <select
+                className="mobile-stat"
+                aria-label="Shortlist stat"
+                value={stat}
+                onChange={(event) => sortBy(event.target.value)}
+              >
+                {Object.entries(columns)
+                  .filter(([key]) => key !== "price")
+                  .map(([key, [name]]) => (
+                    <option key={key} value={key}>
+                      {name}
+                    </option>
+                  ))}
+              </select>
             )}
           </div>
+          <ScoutTable
+            current={scouting ? current.player : null}
+            results={results}
+            prices={marketPrices}
+            stats={stats}
+            budget={scouting ? budget : null}
+            sort={sort}
+            stat={stat}
+            onSort={sortBy}
+            onOpen={openResult}
+            onMove={move}
+            list={resultList}
+            scroll={scrollPosition}
+            visible={visible}
+          >
+            {!results.length && (
+              <NoResults
+                {...emptyReason(players, pool, owned, slot.position, query, marketPrices, budget)}
+                query={query}
+                clear={clear}
+                loading={affordableOnly && loading}
+                showAll={() => {
+                  resetList();
+                  setShowAll(true);
+                  search.current?.focus();
+                }}
+              />
+            )}
+          </ScoutTable>
         </>
       )}
     </dialog>

@@ -1,0 +1,248 @@
+import { useLayoutEffect, useState } from "react";
+import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
+import Shirt from "./Shirt.jsx";
+import { priceLabel } from "./prices.js";
+
+export const columns = {
+  price: ["CP", "Current price"],
+  ownership: ["Sel. %", "Percentage of FPL managers who selected this player"],
+  form: ["Form", "Average points over the last five appearances, or fewer if available"],
+  points_per_game: ["PPG", "Points per game, calculated over appearances"],
+  total_points: ["Total pts", "Total points this season"],
+};
+
+function metric(key, price, stats) {
+  const value = key === "price" ? price : stats?.[key];
+  const average = key === "form" || key === "points_per_game";
+  if (value == null) {
+    const reason = average && stats?.unreconciled ? "Unverified" : "Unavailable";
+    return (
+      <span title={reason} aria-label={reason}>
+        —
+      </span>
+    );
+  }
+  if (key === "price") return priceLabel(value);
+  if (key === "total_points") return value;
+  const apps = key === "form" ? Math.min(5, stats.appearances) : stats.appearances;
+  const sample = average && apps ? `Based on ${apps} appearances` : undefined;
+  return (
+    <span title={sample}>
+      {value.toFixed(1)}
+      {key === "ownership" && "%"}
+      {sample && <span className="sr-only"> {sample}</span>}
+    </span>
+  );
+}
+
+// Fit complete rows between the pinned player and the bottom of the pitch.
+function usePage(list, count, scroll, visible) {
+  const [page, setPage] = useState(null);
+  useLayoutEffect(() => {
+    const box = list.current;
+    if (!visible || !count || !box) return;
+    const firstRow = box.querySelector(".option");
+    function update() {
+      if (!box.clientHeight) return;
+      const height = firstRow.getBoundingClientRect().height;
+      const room = box.clientHeight - firstRow.offsetTop;
+      if (!height || room <= 0) return;
+      const start = Math.ceil((box.scrollTop - 1) / height);
+      const end = Math.min(count, Math.floor((box.scrollTop + room + 1) / height));
+      setPage({
+        start,
+        end,
+        before: box.scrollTop > 1,
+        more: box.scrollHeight - box.clientHeight > box.scrollTop + 1,
+      });
+    }
+    function fit() {
+      if (!box.clientHeight) return;
+      const room = box.clientHeight - firstRow.offsetTop;
+      const rows = Math.max(1, Math.min(Math.floor(room / 48), Math.round(room / 52)));
+      box.style.setProperty("--row", Math.max(48, Math.floor((room / rows) * 10) / 10) + "px");
+      box.scrollTop = scroll.current;
+      update();
+    }
+    function onScroll() {
+      if (!box.clientHeight) return;
+      scroll.current = box.scrollTop;
+      update();
+    }
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(box);
+    box.addEventListener("scroll", onScroll);
+    return () => {
+      observer.disconnect();
+      box.removeEventListener("scroll", onScroll);
+    };
+  }, [list, count, scroll, visible]);
+  return page;
+}
+
+export default function ScoutTable({
+  current,
+  results,
+  prices,
+  stats,
+  budget,
+  sort,
+  stat,
+  onSort,
+  onOpen,
+  onMove,
+  list,
+  scroll,
+  visible,
+  children,
+}) {
+  const keys = current ? Object.keys(columns) : ["price"];
+  const sorted = sort.column === "price" ? "price" : stat;
+  const page = usePage(list, results.length, scroll, visible);
+
+  function shift(forward) {
+    const index = forward ? Math.min(results.length - 1, page.end) : Math.max(0, page.start - 1);
+    const row = list.current.querySelectorAll(".option")[index];
+    list.current.scrollTop = forward
+      ? row.offsetTop - list.current.querySelector(".option").offsetTop
+      : row.offsetTop + row.offsetHeight - list.current.clientHeight;
+    row.querySelector("button").focus({ preventScroll: true });
+  }
+
+  function renderRow(player, index) {
+    const fixed = player === current;
+    const price = prices[player.id];
+    const over = !fixed && budget != null && price != null && price > budget;
+    const id = "scout-" + player.id;
+    return (
+      <TableRow
+        key={player.id}
+        className={fixed ? "baseline" : "option"}
+        onClick={fixed ? undefined : () => onOpen(player)}
+      >
+        <TableHead scope="row">
+          {fixed ? (
+            <span className="keeper">
+              <span>Keep</span>
+              <b title={player.full_name}>{player.name}</b>
+            </span>
+          ) : (
+            <button
+              id={`compare-${player.id}`}
+              type="button"
+              title={player.full_name}
+              aria-label={`${current ? "Compare" : "Select"} ${player.full_name}, ${player.club}`}
+              aria-describedby={keys.map((key) => id + key).join(" ")}
+              onKeyDown={(event) => onMove(event, index)}
+            >
+              <span className="person">
+                <Shirt player={player} />
+                <span>
+                  <b>{player.name}</b>
+                  <small>{player.club}</small>
+                </span>
+              </span>
+            </button>
+          )}
+        </TableHead>
+        {keys.map((key) => (
+          <TableCell
+            key={key}
+            id={id + key}
+            data-sort={sorted === key}
+            data-column={key}
+            data-metric={stat === key}
+            className={key === "price" && over ? "debt" : undefined}
+          >
+            <span className="sr-only">{columns[key][0]} </span>
+            {metric(key, price, stats[player.id])}
+            {key === "price" && over && (
+              <small>
+                {priceLabel(price - budget)} over<span className="sr-only"> budget</span>
+              </small>
+            )}
+          </TableCell>
+        ))}
+        <TableCell>{!fixed && <ChevronRight aria-hidden="true" />}</TableCell>
+      </TableRow>
+    );
+  }
+
+  return (
+    <div className="results">
+      <Table
+        containerRef={list}
+        aria-label={current ? "Your player and eligible replacements" : "Available players"}
+      >
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">
+              Player{" "}
+              <span aria-live="polite" className="count">
+                ({results.length})
+              </span>
+            </TableHead>
+            {keys.map((key) => (
+              <TableHead
+                scope="col"
+                key={key}
+                data-column={key}
+                data-metric={stat === key}
+                aria-sort={sorted === key ? (sort.ascending ? "ascending" : "descending") : "none"}
+              >
+                <button
+                  type="button"
+                  aria-label={columns[key][1]}
+                  title={columns[key][1]}
+                  onClick={() => onSort(key)}
+                >
+                  {columns[key][0]}
+                  {sorted === key && (sort.ascending ? <ArrowUp /> : <ArrowDown />)}
+                </button>
+              </TableHead>
+            ))}
+            <TableHead aria-label={current ? "Compare" : "Select"} />
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {current && renderRow(current, -1)}
+          {results.map(renderRow)}
+        </TableBody>
+      </Table>
+      {!results.length && children}
+      {results.length > 0 && page && (
+        <div className="pager">
+          <span>
+            {page.end > page.start && `${page.start + 1}–${page.end} of `}
+            {results.length} {results.length === 1 ? "player" : "players"}
+          </span>
+          {(page.before || page.more) && (
+            <>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                disabled={!page.before}
+                aria-label="Previous players"
+                onClick={() => shift(false)}
+              >
+                <ArrowUp />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                disabled={!page.more}
+                aria-label="More players"
+                onClick={() => shift(true)}
+              >
+                <ArrowDown />
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

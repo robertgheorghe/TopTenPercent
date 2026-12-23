@@ -135,11 +135,11 @@ export default function PlayerComparison({
       {mismatch && <p className="error" role="alert">The shortlist and comparison are out of sync. Refresh prices and stats from the pitch.</p>}
       <div className="squad-replacement-budget">
         <dl>
-          <div><dt>Sell for</dt><dd>{priceLabel(sellingPrice)}</dd></div>
-          <div><dt>Bank</dt><dd>{priceLabel(bank)}</dd></div>
-          <div><dt>Max buy</dt><dd><strong>{priceLabel(budget)}</strong></dd></div>
+          <div><dt>Selling price</dt><dd>{priceLabel(sellingPrice)}</dd></div>
+          <div><dt>In the bank</dt><dd>{priceLabel(bank)}</dd></div>
+          <div><dt>Max price</dt><dd><strong>{priceLabel(budget)}</strong></dd></div>
         </dl>
-        <p>{after < 0 ? `Over budget by ${priceLabel(-after)}` : `Bank after purchase · ${priceLabel(after)}`}</p>
+        <p>{after < 0 ? `Over budget by ${priceLabel(-after)}` : `Bank after transfer · ${priceLabel(after)}`}</p>
       </div>
       <div className="squad-comparison-period">
         <label htmlFor="comparison-weeks">Completed gameweeks</label>
@@ -164,7 +164,7 @@ export default function PlayerComparison({
           </time></p>
           {marketData.provisional && <p>Season stats include provisional results.</p>}
           <ComparisonTable label="At a glance" players={players} rows={[
-            ["Market price", ...players.map(player => priceLabel(prices[player.id]))],
+            ["Current price", ...players.map(player => priceLabel(prices[player.id]))],
             ...(data.recent.length ? [
               [`${data.recent.length} GW points`, ...data.players.map(player => player.total ?? unavailable)],
               ["Minutes", ...data.players.map(player => player.minutes ?? unavailable)],

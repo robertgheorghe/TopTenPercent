@@ -1,4 +1,5 @@
 import { toTenths, toMillions, amountError } from "./prices.js";
+import { clubName } from "./clubs.js";
 
 export function currentPlayers(players, teams) {
   const refreshed = teams && Object.keys(teams).length > 0;
@@ -31,19 +32,40 @@ function searchText(value) {
   return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replaceAll("ø", "o");
 }
 
+function matches(player, term) {
+  return !term || [player.name, player.full_name, player.club, clubName(player.club)]
+    .some(value => value && searchText(value).includes(term));
+}
+
 export function shortlist(players, { prices, stats }, { query, affordableOnly, budget, sort, stat }) {
   const term = searchText(query.trim());
   const value = player => sort.column === "price" ? prices[player.id] : stats[player.id]?.[stat];
   return players.filter(player => {
     const price = prices[player.id];
     return (!affordableOnly || (budget != null && price != null && price <= budget)) &&
-      searchText([player.name, player.full_name, player.club].join(" ")).includes(term);
+      matches(player, term);
   }).sort((a, b) => {
     const left = value(a), right = value(b);
     if (left == null) return right == null ? 0 : 1;
     if (right == null) return -1;
     return sort.ascending ? left - right : right - left;
   });
+}
+
+export function emptyReason(players, pool, owned, position, query, prices, budget) {
+  const term = searchText(query.trim());
+  const eligible = pool.filter(player => matches(player, term));
+  if (eligible.length) {
+    const known = eligible.map(player => prices[player.id]).filter(price => price != null);
+    return { reason: "budget", over: known.length && budget != null ? Math.min(...known) - budget : null };
+  }
+  const hits = players.filter(player => matches(player, term));
+  if (!hits.length) return { reason: "missing" };
+  const samePosition = hits.filter(player => player.position === position);
+  if (!samePosition.length) return { reason: "position" };
+  const unowned = samePosition.filter(player => !owned.some(pick => pick.id === player.id));
+  if (!unowned.length) return { reason: "owned" };
+  return { reason: "club" };
 }
 
 // Keep sub-millisecond precision in the observation timestamp.

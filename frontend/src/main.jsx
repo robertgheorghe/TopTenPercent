@@ -1,17 +1,8 @@
 import { createRoot } from "react-dom/client";
-import SquadSetup from "./SquadSetup.jsx";
+import "@fontsource-variable/dm-sans";
+import "./theme.css";
 import "./styles.css";
 import "./squad.css";
+import SquadSetup from "./SquadSetup.jsx";
 
-function App() {
-  return (
-    <main>
-      <header className="app-header">
-        <h1>TopTenPercent</h1>
-      </header>
-      <SquadSetup />
-    </main>
-  );
-}
-
-createRoot(document.getElementById("root")).render(<App />);
+createRoot(document.getElementById("root")).render(<SquadSetup />);
