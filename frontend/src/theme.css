@@ -1,0 +1,36 @@
+@import "tailwindcss" source(none);
+@source "./";
+@custom-variant dark (&:where(.dark, .dark *));
+@theme {
+  --font-sans: "DM Sans Variable", sans-serif;
+  --color-foreground: #101c30;
+  --color-background: #fff;
+  --color-border: #dfe5ed;
+  --color-input: #cbd3df;
+  --color-muted: #eef2f7;
+  --color-muted-foreground: #52637a;
+  --color-primary: #164edc;
+  --color-primary-foreground: white;
+  --color-secondary: #eaf1ff;
+  --color-secondary-foreground: #133fac;
+  --color-ring: #3065e7;
+  --color-destructive: #ad370d;
+  --color-popover: white;
+  --color-popover-foreground: #101c30;
+  --radius-lg: 0.5rem;
+}
+@layer base {
+  :root {
+    --radius: 0.5rem;
+  }
+  * {
+    border-color: var(--color-border);
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  body {
+    color: var(--color-foreground);
+    font-variant-numeric: tabular-nums;
+  }
+}
