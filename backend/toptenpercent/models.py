@@ -29,3 +29,15 @@ class CompletedTransfer(models.Model):
     purchase_price = models.PositiveIntegerField()
     bank_before = models.PositiveIntegerField()
     bank_after = models.PositiveIntegerField()
+
+
+class GameweekLineup(models.Model):
+    squad = models.ForeignKey(Squad, on_delete=models.CASCADE, related_name="lineups")
+    gameweek = models.PositiveSmallIntegerField()
+    picks = models.JSONField()
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["squad", "gameweek"], name="unique_squad_gameweek_lineup"),
+        ]

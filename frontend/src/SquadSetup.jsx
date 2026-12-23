@@ -14,6 +14,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import Pitch, { slots } from "./Pitch.jsx";
 import { ShirtDefinitions } from "./Shirt.jsx";
 import PlayerDetails from "./PlayerDetails.jsx";
+import CurrentLineup from "./CurrentLineup.jsx";
 
 const workspaceTabKey = "toptenpercent.workspaceTab";
 const workspaceTabs = ["current-squad", "transfers", "values", "history"];
@@ -53,7 +54,7 @@ function SquadForm({ catalog, squad }) {
   const [error, setError] = useState("");
   const [active, setActive] = useState(null);
   const [tab, setTab] = useState(loadWorkspaceTab);
-  const [detailSlot, setDetailSlot] = useState(null);
+  const [detailId, setDetailId] = useState(null);
   const [bankEdit, setBankEdit] = useState(null);
   const [bankError, setBankError] = useState("");
   const [marketPrices, setMarketPrices] = useState(catalog.market_prices);
@@ -68,7 +69,8 @@ function SquadForm({ catalog, squad }) {
   const chosen = new Set(draft.picks.filter((pick) => pick.player).map((pick) => pick.player));
   const activePick = active === null ? null : draft.picks[active];
   const currentPlayer = activePick && playersById.get(activePick.player);
-  const detailPlayer = detailSlot === null ? null : playersById.get(draft.picks[detailSlot].player);
+  const detailPlayer = playersById.get(String(detailId));
+  const detailSlot = draft.picks.findIndex((pick) => pick.player === String(detailId));
   const owned = draft.picks.map((pick) => playersById.get(pick.player)).filter(Boolean);
   const counts = clubCounts(owned);
   const excess = [
@@ -287,29 +289,21 @@ function SquadForm({ catalog, squad }) {
           </p>
         )}
         <TabsContent value="current-squad">
-          <div className="workspace">
-            <Pitch
-              picks={draft.picks}
-              prices={marketPrices.prices}
-              currentValue={squadValue(playerValues(draft.picks, marketPrices.prices, sales), slots.length)}
-              players={playersById}
-              onSelect={(index) => {
-                if (playersById.has(draft.picks[index].player)) setDetailSlot(index);
-                else openTransfersFor(index);
-              }}
-              disabled={saving || editingBank || Boolean(preview)}
-              bank={bank}
-              slotIdPrefix="current-squad-slot"
-              detailsView
-            />
-          </div>
+          <CurrentLineup
+            season={catalog.season}
+            revision={saved?.revision}
+            players={playersById}
+            onPlayer={setDetailId}
+            onTransfers={() => navigate("transfers")}
+            dirty={dirty}
+          />
           {detailPlayer && (
             <PlayerDetails
               player={detailPlayer}
               season={catalog.season}
               market={marketPrices}
-              onClose={() => setDetailSlot(null)}
-              action="Find replacement"
+              onClose={() => setDetailId(null)}
+              action={detailSlot < 0 ? undefined : "Find replacement"}
               onAction={() => openTransfersFor(detailSlot)}
             />
           )}

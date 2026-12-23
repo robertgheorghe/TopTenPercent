@@ -37,7 +37,12 @@ Reload the page. Pick 15 players, enter purchase prices in £m, set your bank
 and **Save squad**. **Refresh** updates clubs, prices and scouting for the
 imported players. In **Transfers**, the pitch and list show current prices.
 Squad value totals those prices. The TopTenPercent logo opens **Current squad**.
-Select a player there to open their next fixtures and recent match results.
+In **Pick Team**, set your starting XI, bench order, captain and vice-captain,
+then save before the displayed deadline. Save a lineup for each gameweek.
+Drag one player onto another to swap them. On touchscreens, drag from the
+swap icon. You can also use the swap buttons directly.
+**Points** follows the latest locked gameweek and applies automatic
+substitutions after FPL confirms the results. Select a player for details.
 In **Transfers**, select the player you want to replace. Use the info button
 to the left of a candidate to open their details, then choose **Compare**.
 Press `/` to search, use the arrow keys to browse and Enter to compare.

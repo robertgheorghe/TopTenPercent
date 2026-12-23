@@ -1,0 +1,170 @@
+from datetime import datetime
+from http.client import HTTPException
+
+from django.core.cache import cache
+from django.db import transaction
+from django.utils import timezone
+from rest_framework.decorators import api_view, parser_classes
+from rest_framework.parsers import JSONParser
+from rest_framework.response import Response
+
+from fpl.fetch import fetch_observation
+from fpl.identity import by_id
+from fpl.lineups import (
+    default_lineup, gameweek_results, gameweek_window, lineup_points, pick_fixtures, validate_lineup,
+)
+
+from .models import GameweekLineup, PlayerCatalog, Squad
+
+
+def official(season, path, ttl):
+    key = f"lineup-fpl:{season}:{path}"
+    payload = cache.get(key)
+    if payload is None:
+        payload = fetch_observation(path, timeout=5)["payload"]
+        cache.set(key, payload, timeout=ttl)
+    return payload
+
+
+def calendar(season):
+    bootstrap = official(season, "bootstrap-static/", 60)
+    events = by_id(bootstrap["events"])
+    if set(events) != set(range(1, 2 * len(bootstrap["teams"]) - 1)):
+        raise ValueError("Incomplete calendar")
+    deadlines = [datetime.fromisoformat(event["deadline_time"]) for event in events.values()]
+    if any(deadline.utcoffset() is None for deadline in deadlines):
+        raise ValueError("Deadline without time zone")
+    if datetime.fromisoformat(events[1]["deadline_time"]).year != season:
+        raise ValueError("Different FPL season")
+    return bootstrap, events
+
+
+def fixture_list(season, gw):
+    fixtures = by_id(official(season, f"fixtures/?event={gw}", 60))
+    if any(fixture["event"] != gw for fixture in fixtures.values()):
+        raise ValueError("Fixture gameweek mismatch")
+    return fixtures
+
+
+def current_catalog(season, *, lock=False):
+    query = PlayerCatalog.objects.defer("scouting", "market_prices").order_by("-season")
+    if lock:
+        query = query.select_for_update()
+    catalog = query.first()
+    return catalog if catalog and catalog.season == season else None
+
+
+def lineup_record(squad, gw):
+    return GameweekLineup.objects.filter(squad=squad, gameweek=gw).first()
+
+
+def same_squad(record, ids):
+    return record and set(record.picks["starters"] + record.picks["bench"]) == set(ids)
+
+
+def save_lineup(request, season, events):
+    data = request.data
+    if not isinstance(data, dict) or any(type(data.get(field)) is not int
+                                         for field in ("gameweek", "squad_revision", "revision")):
+        return Response({"detail": "Reload the lineup before saving."}, status=400)
+
+    # Share the squad-save lock. Check the official deadline after acquiring it.
+    with transaction.atomic():
+        catalog = current_catalog(season, lock=True)
+        if catalog is None:
+            return Response({"detail": "The active season changed. Reload the page."}, status=409)
+        event, _ = gameweek_window(events, timezone.now())
+        if event is None or event["id"] != data["gameweek"]:
+            return Response({"detail": "This gameweek is locked. Reload to pick the next gameweek."}, status=409)
+        squad = Squad.objects.filter(catalog=catalog).first()
+        if squad is None or squad.revision != data["squad_revision"]:
+            return Response({"detail": "The saved squad changed. Reload before saving your lineup."}, status=409)
+        owned = [pick["player_id"] for pick in squad.picks]
+        positions = {player["id"]: player["position"] for player in catalog.players}
+        try:
+            picks = validate_lineup(data, owned, positions)
+        except ValueError as error:
+            return Response({"detail": str(error)}, status=400)
+        record = lineup_record(squad, event["id"])
+        if data["revision"] != (record.revision if record else 0):
+            return Response({"detail": "The lineup changed in another tab. Reload before saving."}, status=409)
+        if record:
+            record.picks = picks
+            record.revision += 1
+            record.save(update_fields=["picks", "revision"])
+        else:
+            record = GameweekLineup.objects.create(squad=squad, gameweek=event["id"], picks=picks)
+        return Response({"lineup": record.picks, "revision": record.revision})
+
+
+@api_view(["GET", "PUT"])
+@parser_classes([JSONParser])
+def lineup(request, season):
+    catalog = current_catalog(season)
+    if catalog is None:
+        return Response({"detail": "The active season changed. Reload the page."}, status=409)
+    try:
+        bootstrap, events = calendar(season)
+        if request.method == "PUT":
+            return save_lineup(request, season, events)
+        now = timezone.now()
+        event, _ = gameweek_window(events, now)
+        squad = Squad.objects.filter(catalog=catalog).first()
+        response = {"gameweek": None, "lineup": None, "server_time": now.isoformat()}
+        if event is None:
+            return Response(response)
+        gw = event["id"]
+        response["gameweek"] = {"id": gw, "deadline": event["deadline_time"]}
+        if squad is None:
+            return Response(response)
+        owned = [pick["player_id"] for pick in squad.picks]
+        record = lineup_record(squad, gw)
+        previous = squad.lineups.filter(gameweek__lt=gw).order_by("-gameweek").first() if not record else None
+        positions = {player["id"]: player["position"] for player in catalog.players}
+        saved = bool(same_squad(record, owned))
+        if saved:
+            picks = record.picks
+        elif same_squad(previous, owned):
+            picks = previous.picks
+        else:
+            picks = default_lineup(owned, positions)
+        return Response({
+            **response, "lineup": picks, "saved": saved, "squad_changed": bool(record and not saved),
+            "revision": record.revision if record else 0, "squad_revision": squad.revision,
+            "fixtures": pick_fixtures(owned, fixture_list(season, gw), bootstrap),
+        })
+    except (OSError, HTTPException, KeyError, TypeError, ValueError, AttributeError):
+        return Response({"detail": "Couldn’t verify the FPL deadline or fixtures. Try again."}, status=502)
+
+
+@api_view(["GET"])
+def points(request, season):
+    catalog = current_catalog(season)
+    if catalog is None:
+        return Response({"detail": "The active season changed. Reload the page."}, status=409)
+    try:
+        bootstrap, events = calendar(season)
+        _, event = gameweek_window(events, timezone.now())
+        if event is None:
+            return Response({"gameweek": None, "lineup": None})
+        gw = event["id"]
+        squad = Squad.objects.filter(catalog=catalog).first()
+        record = lineup_record(squad, gw) if squad else None
+        if record is None:
+            return Response({"gameweek": gw, "lineup": None})
+        fixtures = fixture_list(season, gw)
+        started = any(f.get("started") is True or f.get("finished") is True for f in fixtures.values())
+        final = event.get("data_checked") is True and event.get("finished") is True and all(
+            fixture.get("finished") is True for fixture in fixtures.values()
+        )
+        live = official(season, f"event/{gw}/live/", 45) if started or final else {"elements": []}
+        ids = record.picks["starters"] + record.picks["bench"]
+        results = gameweek_results(ids, fixtures, bootstrap, live)
+        positions = {player["id"]: player["position"] for player in catalog.players}
+        return Response({
+            "gameweek": gw, "lineup": record.picks, "results": results,
+            "status": "final" if final else "provisional" if started else "awaiting",
+            "score": lineup_points(record.picks, positions, results, final),
+        })
+    except (OSError, HTTPException, KeyError, TypeError, ValueError, AttributeError):
+        return Response({"detail": "Couldn’t load official gameweek points. Try again."}, status=502)

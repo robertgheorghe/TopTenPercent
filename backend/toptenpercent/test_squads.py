@@ -1,3 +1,4 @@
+from datetime import datetime
 from io import StringIO
 import json
 from unittest.mock import patch
@@ -83,6 +84,58 @@ class SquadSetupTests(APITestCase):
             "bank": 0, "revision": 0,
             "picks": [{"player_id": index, "purchase_price": 51} for index in range(1, 16)],
         }
+
+    @patch("toptenpercent.lineups.official")
+    @patch("toptenpercent.lineups.timezone.now")
+    def test_lineup_save_revision_rollover_and_scoring_use_the_locked_squad(self, now, official):
+        snapshot = official_snapshot()
+        self.import_catalog(snapshot)
+        before = datetime.fromisoformat("2026-08-21T17:29:59Z")
+        after = datetime.fromisoformat("2026-08-21T17:30:00Z")
+        now.return_value = before
+        squad = self.client.put(self.url, self.valid_squad(), format="json").json()
+        bootstrap = snapshot["observations"]["bootstrap-static/"]["payload"]
+        events = bootstrap["events"]
+        fixtures = {gw: [{"id": 10 + gw, "event": gw, "team_h": 1, "team_a": 2,
+                          "started": gw == 1, "finished": gw == 1}] for gw in [1, 2]}
+        live = {"elements": [
+            {"id": pid, "stats": {"total_points": 0 if pid in (3, 13) else 4,
+                                 "minutes": 0 if pid in (3, 13) else 90,
+                                 "yellow_cards": 0, "red_cards": 0}}
+            for pid in range(1, 17)
+        ]}
+        payloads = {"bootstrap-static/": bootstrap, "event/1/live/": live,
+                    **{f"fixtures/?event={gw}": rows for gw, rows in fixtures.items()}}
+        official.side_effect = lambda season, path, ttl: payloads[path]
+        url = f"{self.url}lineup/2026/"
+        initial = self.client.get(url).json()
+        self.assertEqual(initial["gameweek"]["id"], 1)
+        self.assertIsNone(self.client.get(url + "points/").json()["lineup"])
+        save_data = {**initial["lineup"], "captain": 13, "vice": 8, "gameweek": 1,
+                     "squad_revision": squad["revision"], "revision": 0}
+        self.assertEqual(self.client.put(url, {**save_data, "vice": 13}, format="json").status_code, 400)
+        saved = self.client.put(url, save_data, format="json")
+        self.assertEqual(saved.status_code, 200, saved.json())
+        self.assertEqual(self.client.put(url, save_data, format="json").status_code, 409)
+
+        now.return_value = after
+        self.assertEqual(self.client.put(url, {**save_data, "revision": 1}, format="json").status_code, 409)
+        self.assertEqual(self.client.get(url).json()["gameweek"]["id"], 2)
+        provisional = self.client.get(url + "points/").json()
+        self.assertEqual(provisional["status"], "provisional")
+        self.assertEqual(provisional["score"]["substitutions"], [])
+
+        picks = self.valid_squad()
+        picks["revision"] = squad["revision"]
+        picks["picks"][-1]["player_id"] = 16
+        self.assertEqual(self.client.put(self.url, picks, format="json").status_code, 200)
+        self.assertNotIn(15, self.client.get(url).json()["lineup"]["starters"])
+        events[0].update(finished=True, data_checked=True)
+        points = self.client.get(url + "points/").json()
+        self.assertEqual(points["status"], "final")
+        self.assertIn(15, points["lineup"]["starters"])
+        self.assertEqual(points["score"]["substitutions"], [{"out": 3, "in": 6}, {"out": 13, "in": 7}])
+        self.assertEqual(points["score"]["captain"], 8)
 
     def test_import_save_reopen_edit_and_reimport(self):
         self.assertEqual(self.client.get(self.url).json(), {"catalog": None, "squad": None})
