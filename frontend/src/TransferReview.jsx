@@ -16,7 +16,7 @@ export default function TransferReview({
   preview,
   amounts,
   onChange,
-  eligible,
+  restriction,
   onBack,
   onConfirm,
   busy,
@@ -40,7 +40,7 @@ export default function TransferReview({
   const blocked =
     (needsCheck && accepted !== checkKey) ||
     busy ||
-    !eligible ||
+    Boolean(restriction) ||
     bank == null ||
     after == null ||
     Boolean(invalidBalance);
@@ -171,9 +171,9 @@ export default function TransferReview({
           </dl>
         </div>
         {bank == null && <p role="alert">Set your bank balance on the pitch first.</p>}
-        {!eligible && (
-          <p role="alert" className="error">
-            Club eligibility changed. Choose another replacement.
+        {restriction && (
+          <p id="transfer-club-restriction" role="alert" className="error">
+            {restriction.message}
           </p>
         )}
         {needsCheck && (
@@ -208,7 +208,12 @@ export default function TransferReview({
           <Button variant="outline" type="button" onClick={onBack} disabled={busy}>
             Undo
           </Button>
-          <Button type="button" onClick={submit} disabled={blocked}>
+          <Button
+            type="button"
+            onClick={submit}
+            disabled={blocked}
+            aria-describedby={restriction ? "transfer-club-restriction" : undefined}
+          >
             Confirm transfer
           </Button>
         </div>

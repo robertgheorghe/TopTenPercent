@@ -102,7 +102,7 @@ export default function PlayerComparison({
   onChoose,
   budget,
   sellingPrice,
-  eligible,
+  restriction,
   busy,
   onClose,
   closeButton,
@@ -185,7 +185,7 @@ export default function PlayerComparison({
         )}
         <Button size="sm" variant="ghost" onClick={onBack}>
           <ArrowLeft data-icon="inline-start" />
-          Back to Scout
+          Back to Transfers
         </Button>
         <Button ref={closeButton} variant="ghost" size="icon-sm" onClick={onClose} aria-label="Back to pitch">
           <X />
@@ -222,9 +222,9 @@ export default function PlayerComparison({
             ]}
           />
         </div>
-        {!eligible && (
+        {restriction && (
           <p role="alert" className="error">
-            This move would exceed the club limit.
+            {restriction.message}
           </p>
         )}
         {mismatch && (
@@ -398,7 +398,7 @@ export default function PlayerComparison({
           <b className={after < 0 ? "debt" : undefined}>{priceLabel(after < 0 ? -after : after)}</b>
         </div>
         {onChoose ? (
-          <Button onClick={onChoose} disabled={busy || !eligible || !data}>
+          <Button onClick={onChoose} disabled={busy || !data}>
             Preview transfer <ArrowRight data-icon="inline-end" />
           </Button>
         ) : (

@@ -5,7 +5,7 @@ from django.views.static import serve
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from .market import player_comparison, refresh_prices
+from .market import player_comparison, player_details, refresh_prices
 from .squads import completed_transfer, squad_setup
 from .transfers import transfer_budget
 
@@ -28,6 +28,7 @@ urlpatterns = [
     path("api/squad/prices/", refresh_prices),
     path("api/squad/transfers/", completed_transfer),
     path("api/squad/comparison/<int:season>/<int:current>/<int:candidate>/", player_comparison),
+    path("api/squad/player/<int:season>/<int:player_id>/", player_details),
     # Local-only app: serve the Vite build without introducing another server.
     path("", serve, {"path": "index.html", "document_root": settings.FRONTEND_DIST}),
     path(

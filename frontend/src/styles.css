@@ -466,6 +466,10 @@ thead th {
 .option .person small {
   font-size: 12px;
 }
+.club-restriction {
+  margin-inline-start: 0.4rem;
+  color: var(--color-destructive);
+}
 .debt,
 .debt small {
   color: var(--color-destructive) !important;

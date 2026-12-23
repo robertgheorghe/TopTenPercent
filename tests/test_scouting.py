@@ -1,6 +1,7 @@
 from copy import deepcopy
 from unittest import TestCase
 
+from fpl.player_details import player_matches
 from fpl.scouting import IncompleteRefresh, collect_scouting, compare_player, player_week, season_stats
 
 
@@ -29,6 +30,38 @@ def live(identifier, minutes, points, explanations):
 
 
 class ScoutingTests(TestCase):
+    def test_player_details_join_double_by_fixture_without_inventing_a_historical_club(self):
+        fixtures = {20: fixture(20, 2, home=1, away=2), 21: fixture(21, 2, home=3, away=1, day=5)}
+        played = player_week(live(9, 60, 5, [explanation(20, 60, 5), explanation(21, 0, 0)]), fixtures, 1)
+        snapshot = {
+            "recent": [1, 2, 3],
+            "teams": {"9": {"id": 2, "name": "CHE"}, "8": {"id": 1, "name": "ARS"},
+                      "7": {"id": 3, "name": "EVE"}},
+            "players": {"9": {"recent": {"1": {"state": "blank", "points": 0}, "2": played}}},
+        }
+        rows = [
+            {"element": 9, "fixture": 20, "round": 2, "was_home": True, "opponent_team": 2,
+             "kickoff_time": fixtures[20]["kickoff_time"], "minutes": 60, "total_points": 5,
+             "goals_scored": 0, "assists": 1, "bonus": 0, "clean_sheets": 0},
+            {"element": 9, "fixture": 21, "round": 2, "was_home": False, "opponent_team": 3,
+             "kickoff_time": fixtures[21]["kickoff_time"], "minutes": 0, "total_points": 0},
+        ]
+        matches = player_matches(snapshot, 9, rows)
+        self.assertEqual([(row["gw"], row["id"], row["state"]) for row in matches], [
+            (1, None, "blank"), (2, 20, "played"), (2, 21, "no_appearance"), (3, None, "missing"),
+        ])
+        self.assertEqual((matches[1]["opponent"], matches[1]["goals"], matches[1]["assists"]), ("CHE", 0, 1))
+        self.assertEqual(matches[2]["points"], 0)
+        self.assertIsNone(matches[2]["bonus"])
+
+        for change in ({"total_points": 6}, {"opponent_team": 1}, {"element": 8}, {"round": 3},
+                       {"kickoff_time": "2025-08-03T15:00:00Z"}):
+            with self.subTest(change=change):
+                rejected = player_matches(snapshot, 9, [{**rows[0], **change}])[1]
+                self.assertNotIn("opponent", rejected)
+                self.assertEqual(rejected["points"], 5)
+        self.assertNotIn("opponent", player_matches(snapshot, 9, [rows[0], rows[0]])[1])
+
     def test_zero_points_no_appearance_blank_and_missing_have_separate_states(self):
         fixtures = {20: fixture(20, 2)}
         blank = live(1, 0, 0, [])

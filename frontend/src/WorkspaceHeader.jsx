@@ -14,6 +14,7 @@ export default function WorkspaceHeader({ season, checkedAt, checkedLabel, refre
           TopTenPercent
         </div>
         <TabsList variant="line" aria-label="Workspace">
+          <TabsTrigger value="current-squad">Current squad</TabsTrigger>
           <TabsTrigger value="transfers">Transfers</TabsTrigger>
           <TabsTrigger value="values">Player values</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>

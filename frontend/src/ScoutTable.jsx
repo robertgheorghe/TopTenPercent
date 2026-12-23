@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 import Shirt from "./Shirt.jsx";
@@ -91,8 +91,10 @@ export default function ScoutTable({
   budget,
   sort,
   stat,
+  restriction,
   onSort,
   onOpen,
+  onInfo,
   onMove,
   list,
   scroll,
@@ -109,14 +111,17 @@ export default function ScoutTable({
     list.current.scrollTop = forward
       ? row.offsetTop - list.current.querySelector(".option").offsetTop
       : row.offsetTop + row.offsetHeight - list.current.clientHeight;
-    row.querySelector("button").focus({ preventScroll: true });
+    row.querySelector(".scout-result-button").focus({ preventScroll: true });
   }
 
   function renderRow(player, index) {
     const fixed = player === current;
     const price = prices[player.id];
     const over = !fixed && budget != null && price != null && price > budget;
+    const blocked = !fixed && restriction?.(player);
     const id = "scout-" + player.id;
+    const descriptions = keys.map((key) => id + key);
+    if (blocked) descriptions.push(id + "-club");
     return (
       <TableRow
         key={player.id}
@@ -124,29 +129,52 @@ export default function ScoutTable({
         onClick={fixed ? undefined : () => onOpen(player)}
       >
         <TableHead scope="row">
-          {fixed ? (
-            <span className="keeper">
-              <span>Keep</span>
-              <b title={player.full_name}>{player.name}</b>
-            </span>
-          ) : (
-            <button
-              id={`compare-${player.id}`}
-              type="button"
-              title={player.full_name}
-              aria-label={`${current ? "Compare" : "Select"} ${player.full_name}, ${player.club}`}
-              aria-describedby={keys.map((key) => id + key).join(" ")}
-              onKeyDown={(event) => onMove(event, index)}
-            >
-              <span className="person">
-                <Shirt player={player} />
-                <span>
-                  <b>{player.name}</b>
-                  <small>{player.club}</small>
-                </span>
+          <div className={onInfo ? "player-with-info" : undefined}>
+            {onInfo && (
+              <Button
+                id={`player-info-${player.id}`}
+                className="player-info-button"
+                variant="ghost"
+                size="icon"
+                aria-haspopup="dialog"
+                aria-label={`View ${player.full_name} details`}
+                title="Player details"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onInfo(player);
+                }}
+              >
+                <Info aria-hidden="true" />
+              </Button>
+            )}
+            {fixed ? (
+              <span className="keeper">
+                <span>Keep</span>
+                <b title={player.full_name}>{player.name}</b>
               </span>
-            </button>
-          )}
+            ) : (
+              <button
+                id={`compare-${player.id}`}
+                className="scout-result-button"
+                type="button"
+                title={player.full_name}
+                aria-label={`${current ? "Compare" : "Select"} ${player.full_name}, ${player.club}`}
+                aria-describedby={descriptions.join(" ")}
+                onKeyDown={(event) => onMove(event, index)}
+              >
+                <span className="person">
+                  <Shirt player={player} />
+                  <span>
+                    <b>{player.name}</b>
+                    <small>
+                      {player.club}
+                      {blocked && <span id={id + "-club"} className="club-restriction">{blocked.label}</span>}
+                    </small>
+                  </span>
+                </span>
+              </button>
+            )}
+          </div>
         </TableHead>
         {keys.map((key) => (
           <TableCell
@@ -166,7 +194,7 @@ export default function ScoutTable({
             )}
           </TableCell>
         ))}
-        <TableCell>{!fixed && <ChevronRight aria-hidden="true" />}</TableCell>
+        {!onInfo && <TableCell>{!fixed && <ChevronRight aria-hidden="true" />}</TableCell>}
       </TableRow>
     );
   }
@@ -175,7 +203,8 @@ export default function ScoutTable({
     <div className="results">
       <Table
         containerRef={list}
-        aria-label={current ? "Your player and eligible replacements" : "Available players"}
+        className={onInfo ? "has-player-info" : undefined}
+        aria-label={current ? "Your player and replacement candidates" : "Available players"}
       >
         <TableHeader>
           <TableRow>
@@ -204,7 +233,7 @@ export default function ScoutTable({
                 </button>
               </TableHead>
             ))}
-            <TableHead aria-label={current ? "Compare" : "Select"} />
+            {!onInfo && <TableHead aria-label={current ? "Compare" : "Select"} />}
           </TableRow>
         </TableHeader>
         <TableBody>

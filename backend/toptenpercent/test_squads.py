@@ -2,6 +2,7 @@ from io import StringIO
 import json
 from unittest.mock import patch
 
+from django.core.cache import cache
 from django.core.management import call_command, CommandError
 from rest_framework.test import APITestCase
 
@@ -195,6 +196,46 @@ class SquadSetupTests(APITestCase):
         self.assertEqual(current["breakdown"]["clean_sheets"], 4)
         self.assertEqual(current["recent"][0]["matches"][0]["id"], 10)
         self.assertIsNone(candidate["total"])
+
+    @patch("toptenpercent.market.fetch_observation")
+    def test_player_details_use_verified_fixtures_and_cache_matched_official_history(self, fetch):
+        snapshot = official_snapshot()
+        self.import_catalog(snapshot)
+        observation = snapshot["observations"]["bootstrap-static/"]
+        observation["fetched_at"] = "2026-08-21T23:10:00+00:00"
+        player_url = f"{self.url}player/2026/1/"
+        self.assertFalse(self.client.get(player_url).json()["verified"])
+        self.assertEqual(self.client.get(f"{self.url}player/2025/1/").status_code, 409)
+        self.assertEqual(self.client.get(f"{self.url}player/2026/999/").status_code, 404)
+        fetch.assert_not_called()
+
+        fetch.side_effect = official_refresh(observation)
+        revision = self.client.post(f"{self.url}prices/", {"season": 2026}, format="json").json()["checked_at"]
+        cache_key = f"player-history:2026:1:{revision}"
+        self.addCleanup(cache.delete, cache_key)
+        fetch.reset_mock()
+        fetch.side_effect = TimeoutError
+        fallback = self.client.get(player_url).json()
+        self.assertTrue(fallback["history_unavailable"])
+        self.assertEqual(fallback["recent"][0]["points"], 6)
+        self.assertNotIn("opponent", fallback["recent"][0])
+        self.assertTrue(fallback["upcoming"][0]["matches"])
+
+        fetch.reset_mock()
+        fetch.side_effect = None
+        fetch.return_value = {"payload": {"history": [{
+            "element": 1, "round": 1, "fixture": 10, "was_home": True, "opponent_team": 2,
+            "kickoff_time": "2026-08-21T19:00:00+00:00", "minutes": 60, "total_points": 6,
+            "goals_scored": 0, "assists": 0, "bonus": 0, "clean_sheets": 1,
+        }]}}
+        response = self.client.get(player_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["checked_at"], revision)
+        self.assertEqual(response.json()["recent"][0]["opponent"], "CHE")
+        self.assertEqual(response.json()["recent"][0]["clean_sheets"], 1)
+        self.assertEqual(response.json()["recent"][0]["bonus"], 0)
+        self.assertEqual(self.client.get(player_url).json(), response.json())
+        fetch.assert_called_once_with("element-summary/1/", timeout=6)
 
     @patch("toptenpercent.market.fetch_observation")
     def test_price_refresh_failure_retains_the_last_snapshot(self, fetch):

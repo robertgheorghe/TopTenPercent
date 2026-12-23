@@ -13,6 +13,7 @@ import WorkspaceHeader from "./WorkspaceHeader.jsx";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import Pitch, { slots } from "./Pitch.jsx";
 import { ShirtDefinitions } from "./Shirt.jsx";
+import PlayerDetails from "./PlayerDetails.jsx";
 
 function draftFrom(squad) {
   return {
@@ -41,6 +42,7 @@ function SquadForm({ catalog, squad }) {
     squad && !window.matchMedia(mobilePicker).matches ? slots.findIndex((slot) => slot.position === 2) : null,
   );
   const [tab, setTab] = useState("transfers");
+  const [detailSlot, setDetailSlot] = useState(null);
   const [bankEdit, setBankEdit] = useState(null);
   const [bankError, setBankError] = useState("");
   const [marketPrices, setMarketPrices] = useState(catalog.market_prices);
@@ -55,6 +57,7 @@ function SquadForm({ catalog, squad }) {
   const chosen = new Set(draft.picks.filter((pick) => pick.player).map((pick) => pick.player));
   const activePick = active === null ? null : draft.picks[active];
   const currentPlayer = activePick && playersById.get(activePick.player);
+  const detailPlayer = detailSlot === null ? null : playersById.get(draft.picks[detailSlot].player);
   const owned = draft.picks.map((pick) => playersById.get(pick.player)).filter(Boolean);
   const counts = clubCounts(owned);
   const excess = [
@@ -225,6 +228,14 @@ function SquadForm({ catalog, squad }) {
     } else if (keyboard) document.getElementById("squad-search")?.focus();
   }
 
+  function openTransfersFor(index) {
+    setTab("transfers");
+    selectSlot(index, false);
+    if (!window.matchMedia(mobilePicker).matches) {
+      requestAnimationFrame(() => document.getElementById("squad-search")?.focus({ preventScroll: true }));
+    }
+  }
+
   return (
     <Tabs value={tab} onValueChange={setTab}>
       <ShirtDefinitions />
@@ -246,6 +257,34 @@ function SquadForm({ catalog, squad }) {
             {refreshError}
           </p>
         )}
+        <TabsContent value="current-squad">
+          <div className="workspace">
+            <Pitch
+              picks={draft.picks}
+              prices={marketPrices.prices}
+              currentValue={squadValue(playerValues(draft.picks, marketPrices.prices, sales), slots.length)}
+              players={playersById}
+              onSelect={(index) => {
+                if (playersById.has(draft.picks[index].player)) setDetailSlot(index);
+                else openTransfersFor(index);
+              }}
+              disabled={saving || editingBank || Boolean(preview)}
+              bank={bank}
+              slotIdPrefix="current-squad-slot"
+              detailsView
+            />
+          </div>
+          {detailPlayer && (
+            <PlayerDetails
+              player={detailPlayer}
+              season={catalog.season}
+              market={marketPrices}
+              onClose={() => setDetailSlot(null)}
+              action="Find replacement"
+              onAction={() => openTransfersFor(detailSlot)}
+            />
+          )}
+        </TabsContent>
         <TabsContent value="transfers" keepMounted>
           {excess.length > 0 && (
             <div className="squad-warning">

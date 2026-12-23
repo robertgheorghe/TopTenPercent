@@ -18,14 +18,31 @@ export function clubCounts(players) {
   return counts;
 }
 
-export function candidates(players, owned, position, outgoing, manual) {
+export function candidates(players, owned, position) {
   const ids = new Set(owned.map(player => player.id));
-  const counts = clubCounts(owned.filter(player => player.id !== outgoing));
-  const blocked = counts.has(undefined) || [...counts.values()].some(count => count > 3);
-  return players.filter(player =>
-    player.position === position && !ids.has(player.id) &&
-    (manual || (!blocked && player.clubId != null && (counts.get(player.clubId) ?? 0) < 3)),
-  );
+  return players.filter(player => player.position === position && !ids.has(player.id));
+}
+
+export function clubRestriction(player, remaining) {
+  const clubs = clubCounts(remaining);
+  const count = (clubs.get(player.clubId) ?? 0) + 1;
+  if (player.clubId != null && count > 3) {
+    return {
+      label: "Club limit",
+      message: `This move would leave ${count} players from ${clubName(player.club)}. The limit is three per club.`,
+    };
+  }
+  const excess = remaining.find(pick => pick.clubId != null && clubs.get(pick.clubId) > 3);
+  if (excess) {
+    return {
+      label: "Club limit",
+      message: `This move would leave ${clubs.get(excess.clubId)} players from ${clubName(excess.club)}. The limit is three per club.`,
+    };
+  }
+  if (player.clubId == null || clubs.has(undefined) || clubs.has(null)) {
+    return { label: "Club unverified", message: "Refresh prices and clubs to verify the club limit before confirming." };
+  }
+  return null;
 }
 
 function searchText(value) {
@@ -52,7 +69,7 @@ export function shortlist(players, { prices, stats }, { query, affordableOnly, b
   });
 }
 
-export function emptyReason(players, pool, owned, position, query, prices, budget) {
+export function emptyReason(players, pool, position, query, prices, budget) {
   const term = searchText(query.trim());
   const eligible = pool.filter(player => matches(player, term));
   if (eligible.length) {
@@ -63,9 +80,7 @@ export function emptyReason(players, pool, owned, position, query, prices, budge
   if (!hits.length) return { reason: "missing" };
   const samePosition = hits.filter(player => player.position === position);
   if (!samePosition.length) return { reason: "position" };
-  const unowned = samePosition.filter(player => !owned.some(pick => pick.id === player.id));
-  if (!unowned.length) return { reason: "owned" };
-  return { reason: "club" };
+  return { reason: "owned" };
 }
 
 // Keep sub-millisecond precision in the observation timestamp.

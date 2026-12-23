@@ -2,7 +2,7 @@ import { correctPick, playerValues, sortedValues, squadValue } from "../src/valu
 import { chartScale, pointDifference, weekLabel } from "../src/comparison.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { emptyReason, candidates, currentPlayers, shortlist, reviewAmounts, transferPreview, sameRevision } from "../src/scouting.js";
+import { emptyReason, candidates, clubRestriction, currentPlayers, shortlist, reviewAmounts, transferPreview, sameRevision } from "../src/scouting.js";
 import { amountError, toMillions, toTenths, valuation } from "../src/prices.js";
 
 const players = currentPlayers(["ARS", "ARS", "ARS", "EVE", "ARS", "FUL", "MCI", "BOU", "LIV"]
@@ -20,18 +20,27 @@ const market = {
     7: { total_points: 2, points_per_game: 1, form: 2, ownership: 23 },
   },
 };
-const pool = candidates(players, owned, 3, 1);
+const pool = candidates(players, owned, 3);
 const search = options => ids(shortlist(pool, market, {
   query: "", affordableOnly: false, budget: 56,
   stat: "total_points", sort: { column: "stat", ascending: false }, ...options,
 }));
 
-test("release the outgoing club slot and enforce every resulting club count", () => {
+test("show over-limit candidates and release the outgoing player's club slot", () => {
   assert.deepEqual(ids(pool), [5, 6, 7, 8]);
-  assert.deepEqual(ids(candidates(players, owned, 3, 4)), [6, 7, 8]);
+  const arsenal = players[4];
+  const afterSellingEverton = owned.filter(player => player.id !== 4);
+  assert.deepEqual(clubRestriction(arsenal, afterSellingEverton), {
+    label: "Club limit",
+    message: "This move would leave 4 players from Arsenal. The limit is three per club.",
+  });
+  assert.deepEqual(ids(shortlist(pool, market, {
+    query: "Arsenal", affordableOnly: true, budget: 56, sort: { column: "price", ascending: false },
+  })), [5]);
+  assert.equal(clubRestriction(arsenal, owned.filter(player => player.id !== 1)), null);
   const four = players.slice(0, 5);
-  assert.deepEqual(candidates(players, four, 3, 4), []);
-  assert.deepEqual(ids(candidates(players, four, 3, 5)), [6, 7, 8]);
+  assert.equal(clubRestriction(players[5], four).label, "Club limit");
+  assert.equal(clubRestriction(players[5], four.filter(player => player.id !== 5)), null);
 });
 
 test("use refreshed club identity and reject unknown eligibility", () => {
@@ -39,7 +48,9 @@ test("use refreshed club identity and reject unknown eligibility", () => {
   assert.equal(refreshed[0].clubId, 10);
   assert.equal(refreshed[0].club, "CHE");
   assert.equal(players[0].club, "ARS");
-  assert.deepEqual(candidates(refreshed, refreshed.slice(0, 3), 3, 1), []);
+  assert.deepEqual(ids(candidates(refreshed, refreshed.slice(0, 3), 3)), [4, 5, 6, 7, 8]);
+  assert.equal(clubRestriction(refreshed[4], [refreshed[0]]).label, "Club unverified");
+  assert.equal(clubRestriction(refreshed[0], [refreshed[1]]).label, "Club unverified");
 });
 
 test("include exact budget and missing prices only in Show all", () => {
@@ -84,7 +95,7 @@ test("market revisions preserve precision across UTC formats", () => {
 });
 
 test("manual correction permits any unowned player in the position without a bank", () => {
-  assert.deepEqual(ids(candidates(players, owned, 3, 4, true)), [5, 6, 7, 8]);
+  assert.deepEqual(ids(candidates(players, owned, 3)), [5, 6, 7, 8]);
 });
 
 test("squad valuation rounds gains down, takes losses and avoids partial totals", () => {
@@ -108,13 +119,12 @@ test("club names and codes search the refreshed club, with eligibility unchanged
 });
 
 test("explain no matches without treating a missing price as zero", () => {
-  const explain = query => emptyReason(players, pool, owned, 3, query, market.prices, 56);
+  const explain = query => emptyReason(players, pool, 3, query, market.prices, 56);
   assert.deepEqual(explain("Fulham"), { reason: "budget", over: 1 });
   assert.deepEqual(explain("BOU"), { reason: "budget", over: null });
   assert.equal(explain("LIV").reason, "position");
   assert.equal(explain("EVE").reason, "owned");
   assert.equal(explain("zzzz").reason, "missing");
-  assert.equal(emptyReason(players, candidates(players, owned, 3, 4), owned, 3, "ARS", market.prices, 56).reason, "club");
 });
 
 test("chart scale includes zero and compares signed scores on one axis", () => {

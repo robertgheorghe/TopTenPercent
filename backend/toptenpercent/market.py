@@ -2,11 +2,13 @@ from http.client import HTTPException
 from threading import Lock
 from urllib.error import HTTPError
 
+from django.core.cache import cache
 from rest_framework.decorators import api_view, parser_classes
 from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
 
 from fpl.fetch import fetch_observation
+from fpl.player_details import player_matches
 from fpl.scouting import IncompleteRefresh, SeasonMismatch, collect_scouting, compare_player
 
 from .models import PlayerCatalog
@@ -93,4 +95,46 @@ def player_comparison(request, season, current, candidate):
         "recent": recent,
         "upcoming": snapshot.get("upcoming", []),
         "players": [compare_player(snapshot, player_id, recent) for player_id in (current, candidate)],
+    })
+
+
+@api_view(["GET"])
+def player_details(request, season, player_id):
+    catalog = PlayerCatalog.objects.order_by("-season").first()
+    if catalog is None or catalog.season != season:
+        return Response({"detail": "The active season changed. Reload the page."}, status=409)
+    if not any(player["id"] == player_id for player in catalog.players):
+        return Response({"detail": "This player is unavailable in the active catalog."}, status=404)
+
+    snapshot = catalog.scouting if "coverage" in catalog.scouting else {}
+    revision = market_revision(catalog)
+    profile = compare_player(snapshot, player_id, [])
+    cache_key = f"player-history:{season}:{player_id}:{revision}"
+    history = cache.get(cache_key)
+    failed = False
+    if history is None:
+        history = []
+        recent = snapshot.get("players", {}).get(str(player_id), {}).get("recent", {})
+        if any(week.get("matches") for week in recent.values()):
+            try:
+                history = fetch_observation(f"element-summary/{player_id}/", timeout=6)["payload"]["history"]
+                if not isinstance(history, list):
+                    raise ValueError("Player history must contain match rows.")
+                cache.set(cache_key, history, timeout=300)
+            except (OSError, HTTPException, KeyError, TypeError, ValueError):
+                history = []
+                failed = True
+
+    records = player_matches(snapshot, player_id, history)
+    return Response({
+        "season": season,
+        "id": player_id,
+        "checked_at": revision,
+        "verified": bool(snapshot),
+        "recent": records,
+        "history_unavailable": failed,
+        "upcoming": [
+            {"gw": gw, "matches": matches}
+            for gw, matches in zip(snapshot.get("upcoming", []), profile["upcoming"])
+        ],
     })

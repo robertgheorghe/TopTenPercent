@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import PlayerComparison from "./PlayerComparison.jsx";
+import PlayerDetails from "./PlayerDetails.jsx";
 import { amountError, priceLabel, toMillions, toTenths } from "./prices.js";
-import { candidates, emptyReason, shortlist } from "./scouting.js";
+import { candidates, clubRestriction, emptyReason, shortlist } from "./scouting.js";
 import TransferReview from "./TransferReview.jsx";
 import useReplacementBudget from "./useReplacementBudget.js";
 
@@ -23,15 +24,11 @@ function NoResults({ reason, over, showAll, clear, query, loading }) {
     missing: "No matching players",
     position: "No matches in this position",
     owned: "Already in your squad",
-    club: "Club limit reached",
   };
   return (
     <div className="zero" role="status">
       <h3>{message[reason]}</h3>
       {over > 0 && <p>The cheapest match is {priceLabel(over)} above your maximum price.</p>}
-      {reason === "club" && (
-        <p>Choose an outgoing player from the club at its limit. Show all only changes the budget filter.</p>
-      )}
       {reason === "position" && <p>Select another position in your squad.</p>}
       {reason === "missing" && <p>Try another name or club.</p>}
       <div className="search-actions">
@@ -74,10 +71,12 @@ export default function SquadPicker({
     editPrice && current ? { id: current.player.id, mode: "price", price: current.price } : null,
   );
   const [candidateId, setCandidateId] = useState(null);
+  const [detailId, setDetailId] = useState(null);
+  const compareTrigger = useRef("compare");
   const [correcting, setCorrecting] = useState(false);
   const candidate = players.find((player) => player.id === candidateId);
+  const detailPlayer = players.find((player) => player.id === detailId);
   const scouting = Boolean(current && !correcting);
-  const manual = !current || correcting;
   const busy = saving || refreshing;
   const [weeks, setWeeks] = useState(6);
   const [stat, setStat] = useState("total_points");
@@ -101,8 +100,10 @@ export default function SquadPicker({
   } = useReplacementBudget(current ? toTenths(current.price) : null, currentPrice, bank);
   const editing = entry?.mode === "price";
   const affordableOnly = scouting && !showAll;
-  const pool = candidates(players, owned, slot.position, current?.player.id, manual);
-  const eligible = (player) => pool.some((item) => item.id === player.id);
+  const pool = candidates(players, owned, slot.position);
+  const remaining = owned.filter((player) => player.id !== current?.player.id);
+  const restriction = (player) => clubRestriction(player, remaining);
+  const transferRestriction = candidate && restriction(candidate);
   const results = shortlist(pool, marketData, {
     query,
     affordableOnly,
@@ -135,7 +136,7 @@ export default function SquadPicker({
   }, [visible]);
 
   useEffect(() => {
-    if (!visible || entry || candidate) return;
+    if (!visible || entry || candidate || detailPlayer) return;
     function shortcut(event) {
       if (
         event.key === "/" &&
@@ -150,7 +151,7 @@ export default function SquadPicker({
     }
     document.addEventListener("keydown", shortcut);
     return () => document.removeEventListener("keydown", shortcut);
-  }, [visible, entry, candidate]);
+  }, [visible, entry, candidate, detailPlayer]);
 
   function close() {
     if (saving) return;
@@ -165,8 +166,9 @@ export default function SquadPicker({
     setError("");
   }
 
-  function openResult(player) {
+  function openResult(player, trigger = "compare") {
     scrollPosition.current = resultList.current.scrollTop;
+    compareTrigger.current = trigger;
     if (scouting) setCandidateId(player.id);
     else choose(player);
   }
@@ -176,7 +178,7 @@ export default function SquadPicker({
     setEntry(null);
     requestAnimationFrame(() => {
       if (resultList.current) resultList.current.scrollTop = scrollPosition.current;
-      const button = document.getElementById(`compare-${id}`);
+      const button = document.getElementById(`${compareTrigger.current}-${id}`);
       if (button) {
         button.focus({ preventScroll: true });
         button.scrollIntoView({ block: "nearest" });
@@ -244,7 +246,7 @@ export default function SquadPicker({
   }
 
   async function confirmMove() {
-    if (busy || !preview || !onTransfer) return;
+    if (busy || !preview || !onTransfer || !candidate || transferRestriction) return;
     await onTransfer({
       outgoing: current.player.id,
       incoming: preview.incoming,
@@ -271,7 +273,7 @@ export default function SquadPicker({
 
   const browsing = !entry && !candidate;
   const title = scouting
-    ? "Scout " + slot.label.toLowerCase() + "s"
+    ? "Find a replacement"
     : correcting
       ? "Correct pick"
       : "Choose a " + slot.label.toLowerCase();
@@ -336,7 +338,7 @@ export default function SquadPicker({
           preview={preview}
           amounts={amounts}
           onChange={onPreview}
-          eligible={eligible(candidate)}
+          restriction={transferRestriction}
           busy={busy}
           onConfirm={confirmMove}
           onBack={() => onPreview(null)}
@@ -392,7 +394,7 @@ export default function SquadPicker({
           marketData={marketData}
           sellingPrice={sellingPrice}
           budget={budget}
-          eligible={eligible(candidate)}
+          restriction={transferRestriction}
           busy={busy || loading}
           onBack={() => returnToList(candidate.id)}
           onChoose={
@@ -489,8 +491,10 @@ export default function SquadPicker({
             budget={scouting ? budget : null}
             sort={sort}
             stat={stat}
+            restriction={scouting ? restriction : undefined}
             onSort={sortBy}
             onOpen={openResult}
+            onInfo={scouting ? (player) => setDetailId(player.id) : undefined}
             onMove={move}
             list={resultList}
             scroll={scrollPosition}
@@ -498,7 +502,7 @@ export default function SquadPicker({
           >
             {!results.length && (
               <NoResults
-                {...emptyReason(players, pool, owned, slot.position, query, marketPrices, budget)}
+                {...emptyReason(players, pool, slot.position, query, marketPrices, budget)}
                 query={query}
                 clear={clear}
                 loading={affordableOnly && loading}
@@ -511,6 +515,16 @@ export default function SquadPicker({
             )}
           </ScoutTable>
         </>
+      )}
+      {visible && detailPlayer && (
+        <PlayerDetails
+          player={detailPlayer}
+          season={season}
+          market={marketData}
+          onClose={() => setDetailId(null)}
+          action={detailPlayer.id !== current?.player.id ? "Compare" : undefined}
+          onAction={() => openResult(detailPlayer, "player-info")}
+        />
       )}
     </dialog>
   );
