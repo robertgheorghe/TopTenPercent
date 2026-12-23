@@ -1,6 +1,7 @@
+import { chartScale, pointDifference, weekLabel } from "../src/comparison.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { emptyReason, candidates, currentPlayers, shortlist, reviewAmounts, sameRevision } from "../src/scouting.js";
+import { emptyReason, candidates, currentPlayers, shortlist, reviewAmounts, transferPreview, sameRevision } from "../src/scouting.js";
 import { amountError, toMillions, toTenths, valuation } from "../src/prices.js";
 
 const players = currentPlayers(["ARS", "ARS", "ARS", "EVE", "ARS", "FUL", "MCI", "BOU", "LIV"]
@@ -113,4 +114,38 @@ test("explain no matches without treating a missing price as zero", () => {
   assert.equal(explain("EVE").reason, "owned");
   assert.equal(explain("zzzz").reason, "missing");
   assert.equal(emptyReason(players, candidates(players, owned, 3, 4), owned, 3, "ARS", market.prices, 56).reason, "club");
+});
+
+test("chart scale includes zero and compares signed scores on one axis", () => {
+  const series = (...points) => ({ recent: points.map(points => ({ points })) });
+  assert.deepEqual(chartScale([series(-2, 0), series(8, null)]), { zero: 20, unit: 10 });
+  assert.deepEqual(chartScale([series(-4), series(null)]), { zero: 100, unit: 25 });
+  assert.equal(chartScale([series(null), series(0)]).unit, 100);
+  assert.equal(pointDifference(0, 2), "+2");
+  assert.equal(pointDifference(4, -2), "-6");
+  assert.equal(pointDifference(0, 0), "0");
+  assert.equal(pointDifference(null, 0), null);
+});
+
+test("chart labels distinguish a score of zero from missing, blank and no appearance", () => {
+  assert.equal(weekLabel({ state: "played", points: 0 }), "0");
+  assert.equal(weekLabel({ state: "blank", points: 0 }), "BL");
+  assert.equal(weekLabel({ state: "no_appearance", points: 0 }), "DNP");
+  assert.equal(weekLabel({}), "—");
+  assert.equal(weekLabel({ state: "missing", points: 2 }), "2*");
+});
+
+test("preview projects only the selected pick and leaves the original squad intact", () => {
+  const picks = [{ player: "3", price: "5.0" }, { player: "4", price: "4.0" }];
+  const move = { incoming: 16, sellingPrice: 51, marketPrice: 55 };
+  const project = edits => transferPreview(picks, 0, 4, { ...move, ...edits });
+  assert.equal(project().bank, 0);
+  assert.deepEqual(project().picks, [{ player: "16", price: "5.5" }, picks[1]]);
+  assert.equal(project({ saleEdit: "5.3", costEdit: "5.6" }).bank, 1);
+  assert.equal(project({ costEdit: "5.6" }).bank, null);
+  assert.equal(project({ costEdit: "5.6" }).amounts.after, -1);
+  assert.equal(project({ costEdit: "" }).picks[0].price, "");
+  assert.equal(project({ sellingPrice: null }).bank, null);
+  assert.equal(transferPreview(picks, 0, null, move).bank, null);
+  assert.deepEqual(picks[0], { player: "3", price: "5.0" });
 });

@@ -81,3 +81,17 @@ export function reviewAmounts({ bank, sellingPrice, marketPrice, saleEdit, costE
   const after = valid && bank != null ? bank + sale - cost : null;
   return { sale, cost, after };
 }
+
+// The squad editor always keeps its original picks. Only the pitch shows this projection.
+export function transferPreview(picks, index, bank, preview) {
+  const amounts = reviewAmounts({ ...preview, bank });
+  const { cost, after } = amounts;
+  const validCost = Number.isInteger(cost) && !amountError(toMillions(cost), 1);
+  return {
+    amounts,
+    bank: after != null && after >= 0 && !amountError(toMillions(after), 0) ? after : null,
+    picks: picks.map((pick, i) => i === index
+      ? { player: String(preview.incoming), price: validCost ? toMillions(cost) : "" }
+      : pick),
+  };
+}

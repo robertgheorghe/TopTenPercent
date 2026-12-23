@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeftRight, ChevronRight, List, Plus } from "lucide-react";
+import { ArrowLeftRight, Check, ChevronRight, List, Plus } from "lucide-react";
 import { priceLabel } from "./prices.js";
 import { clubName } from "./clubs.js";
 import Shirt from "./Shirt.jsx";
@@ -35,7 +35,7 @@ function PitchIcon() {
   );
 }
 
-export default function Pitch({ picks, players, active, onSelect, disabled, dirty, total, bank, combined }) {
+export default function Pitch({ picks, players, active, onSelect, disabled, preview, total, bank, combined }) {
   const [view, setView] = useState("pitch");
   const list = useRef(null);
   const count = picks.filter((pick) => pick.player).length;
@@ -53,7 +53,7 @@ export default function Pitch({ picks, players, active, onSelect, disabled, dirt
     const pick = picks[index];
     const player = players.get(pick.player);
     const name = player?.name ?? (pick.player ? `Player ${pick.player}` : "Add");
-    const price = pick.player ? `£${pick.price}m` : slot.label;
+    const price = pick.player && !pick.price ? "—" : pick.player ? `£${pick.price}m` : slot.label;
     const title = player
       ? `${player.full_name} · ${clubName(player.club)} · Purchase price ${price}`
       : `Add ${slot.name}`;
@@ -79,7 +79,7 @@ export default function Pitch({ picks, players, active, onSelect, disabled, dirt
             </span>
             {active === index && (
               <span className="mark">
-                <ArrowLeftRight aria-hidden="true" />
+                {preview ? <Check aria-hidden="true" /> : <ArrowLeftRight aria-hidden="true" />}
               </span>
             )}
           </>
@@ -97,10 +97,10 @@ export default function Pitch({ picks, players, active, onSelect, disabled, dirt
   }
 
   return (
-    <section className="squad" aria-label="Squad">
+    <section className="squad" data-preview={preview || undefined} aria-label="Squad">
       <div className="section-head">
         <div className="headtitle">
-          <h2>{dirty ? "Draft squad" : "Your squad"}</h2>
+          <h2>{preview ? "After transfer" : "Your squad"}</h2>
           <span className="price-hint">Purchase price</span>
         </div>
         <Segment
@@ -161,7 +161,7 @@ export default function Pitch({ picks, players, active, onSelect, disabled, dirt
           </span>
         )}
         <span>
-          In the bank<b>{bank == null ? "Not set" : priceLabel(bank)}</b>
+          In the bank<b>{bank == null ? (preview ? "—" : "Not set") : priceLabel(bank)}</b>
         </span>
         {count === slots.length && (
           <span>

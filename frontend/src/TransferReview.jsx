@@ -1,44 +1,59 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { amountError, priceLabel, toMillions } from "./prices.js";
-import { reviewAmounts } from "./scouting.js";
+import { ArrowRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import Shirt from "./Shirt.jsx";
 
 function fieldValue(edit, price) {
   return edit ?? (price == null ? "" : toMillions(price));
 }
 
 export default function TransferReview({
-  current, player, logging, bank, sellingPrice, currentPrice, marketPrice, eligible,
-  loading, budgetStatus, retry, onBack, onConfirm, busy,
+  current,
+  player,
+  bank,
+  preview,
+  amounts,
+  onChange,
+  eligible,
+  onBack,
+  onConfirm,
+  busy,
 }) {
-  const [saleEdit, setSaleEdit] = useState(null);
-  const [costEdit, setCostEdit] = useState(null);
+  const { saleEdit, costEdit, sellingPrice, marketPrice } = preview;
+  const { sale, cost, after } = amounts;
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
   const heading = useRef(null);
   const firstInput = useRef(null);
-  const editSale = logging && (editing || sellingPrice == null || saleEdit != null);
+  const editSale = editing || sellingPrice == null || saleEdit != null;
   const editCost = editing || marketPrice == null || costEdit != null;
-  const signature = JSON.stringify([currentPrice, sellingPrice, marketPrice, bank]);
-  const [reviewed, setReviewed] = useState(loading ? null : signature);
-  const changed = !loading && reviewed !== null && reviewed !== signature;
-  const { sale, cost, after } = reviewAmounts({ bank, sellingPrice, marketPrice, saleEdit, costEdit });
   const invalidBalance = after != null && (after < 0 || amountError(toMillions(after), 0));
-  const blocked = busy || !eligible || changed || loading || after == null || Boolean(invalidBalance);
-
-  useLayoutEffect(() => {
-    if (!loading && reviewed === null) setReviewed(signature);
-  }, [loading, reviewed, signature]);
+  const [accepted, setAccepted] = useState(null);
+  const checkKey = JSON.stringify([sale, cost]);
+  const deviations = [
+    ["Selling price", sale, sellingPrice],
+    ["Purchase price", cost, marketPrice],
+  ].filter(([, amount, reference]) => reference != null && amount > 0 && Math.abs(amount - reference) > 5);
+  const needsCheck = deviations.length > 0 && !invalidBalance && after != null;
+  const blocked =
+    (needsCheck && accepted !== checkKey) ||
+    busy ||
+    !eligible ||
+    bank == null ||
+    after == null ||
+    Boolean(invalidBalance);
 
   useLayoutEffect(() => {
     (firstInput.current || heading.current)?.focus();
   }, [editing]);
 
-  async function submit(event) {
-    event.preventDefault();
+  async function submit() {
     if (blocked) return;
     setError("");
     try {
-      await onConfirm({ sale, cost, after });
+      await onConfirm();
     } catch (failure) {
       setError(failure.detail || "Couldn’t confirm the save. Reload to check history before retrying.");
     }
@@ -53,66 +68,151 @@ export default function TransferReview({
     const invalid = edit !== null && amountError(value, 1);
     return (
       <div className="review-amount">
-        {(isSale ? editSale : editCost) ? <>
-          <label htmlFor={id}>{label} (£m)</label>
-          <input id={id} ref={isSale || !editSale ? firstInput : undefined}
-            inputMode="decimal" autoComplete="off" value={value} required
-            aria-invalid={Boolean(invalid)} aria-describedby={id + "-guide"}
-            onChange={event => {
-              (isSale ? setSaleEdit : setCostEdit)(event.target.value);
-              setError("");
-            }} />
-          <small id={id + "-guide"}>
-            {invalid || (price == null ? "Enter the actual amount."
-              : `${isSale ? "Calculated selling price" : "Current price"} ${priceLabel(price)}`)}
-          </small>
-        </> : <><span>{label}</span><strong>{priceLabel(price)}</strong></>}
+        {(isSale ? editSale : editCost) ? (
+          <>
+            <label htmlFor={id}>{label} (£m)</label>
+            <Input
+              id={id}
+              ref={isSale || !editSale ? firstInput : undefined}
+              inputMode="decimal"
+              autoComplete="off"
+              value={value}
+              disabled={busy}
+              required
+              aria-invalid={Boolean(invalid)}
+              aria-describedby={id + "-guide"}
+              onChange={(event) => {
+                onChange({ ...preview, [isSale ? "saleEdit" : "costEdit"]: event.target.value });
+                setAccepted(null);
+                setError("");
+              }}
+            />
+            <small id={id + "-guide"}>
+              {invalid ||
+                (price == null
+                  ? "Enter the actual amount."
+                  : `${isSale ? "Calculated selling price" : "Current price"} ${priceLabel(price)}`)}
+            </small>
+          </>
+        ) : (
+          <>
+            <span>{label}</span>
+            <strong>{priceLabel(price)}</strong>
+          </>
+        )}
       </div>
     );
   }
 
   return (
-    <form className="squad-price-entry" onSubmit={submit} noValidate>
-      <h4 tabIndex={-1} ref={heading}>
-        {current.name} · {current.club} → {player.name} · {player.club}
-      </h4>
-      <p>{logging ? "Record a move you already made in FPL. Saving updates your local squad and history."
-        : "This changes your draft only. Save the squad to keep it."}</p>
-      <div className="review-prices">
-        {priceField(true)}
-        {priceField(false)}
-      </div>
-      {!editing && (logging || marketPrice != null) &&
-        <button type="button" onClick={() => setEditing(true)}>
-          {logging ? "Edit prices" : "Edit purchase price"}
-        </button>}
-      {(saleEdit !== null || costEdit !== null) &&
-        <button type="button" onClick={() => { setSaleEdit(null); setCostEdit(null); setEditing(false); }}>
-          Reset prices
-        </button>}
-      <div className="squad-replacement-budget squad-bank-preview">
-        <dl>
-          <div><dt>Bank before</dt><dd>{bank == null ? "Not set" : priceLabel(bank)}</dd></div>
-          <div><dt>Max price</dt><dd>{priceLabel(bank != null && sale > 0 && Number.isInteger(sale) ? bank + sale : null)}</dd></div>
-          <div><dt>Bank after</dt><dd><strong aria-live="polite">
-            {after < 0 ? `Over by ${priceLabel(-after)}` : invalidBalance ? "Too large" : priceLabel(after)}
-          </strong></dd></div>
-        </dl>
-        {(!logging || loading) && budgetStatus && <p role="status">{budgetStatus}</p>}
-        {retry && <button type="button" onClick={retry}>Retry budget</button>}
-      </div>
-      {!eligible && <p role="alert" className="error">Club eligibility changed. Choose another replacement.</p>}
-      {changed && <div>
-        <p role="alert">FPL prices changed. Check the updated bank and any prices you entered.</p>
-        <button type="button" onClick={() => setReviewed(signature)}>Accept updated prices</button>
-      </div>}
-      {error && <p role="alert" className="error">{error}</p>}
-      <div className="squad-price-actions">
-        <button type="button" onClick={onBack} disabled={busy}>Back</button>
-        <button className="squad-primary" type="submit" disabled={blocked}>
-          {logging ? "Save transfer" : "Apply to draft"}
-        </button>
-      </div>
-    </form>
+    <section className="transfer-review">
+      <form onSubmit={(event) => event.preventDefault()} noValidate>
+        <h1 id="squad-picker-title" tabIndex={-1} ref={heading}>
+          Transfer preview
+        </h1>
+        <div className="review-pair">
+          {[current, player].map((pick, index) => (
+            <div className="person" key={pick.id}>
+              <Shirt player={pick} />
+              <span>
+                <b title={pick.full_name}>{pick.name}</b>
+                <small>{pick.club}</small>
+              </span>
+              {index === 0 && <ArrowRight aria-label="replaced by" />}
+            </div>
+          ))}
+        </div>
+        <div className="review-prices">
+          {priceField(true)}
+          {priceField(false)}
+        </div>
+        {!editing && (!editSale || !editCost) && (
+          <Button variant="outline" type="button" disabled={busy} onClick={() => setEditing(true)}>
+            Edit prices
+          </Button>
+        )}
+        {(saleEdit !== null || costEdit !== null) && (
+          <Button
+            variant="outline"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setAccepted(null);
+              onChange({ ...preview, saleEdit: null, costEdit: null });
+              setError("");
+              setEditing(false);
+            }}
+          >
+            Reset prices
+          </Button>
+        )}
+        <div className="squad-replacement-budget squad-bank-preview">
+          <dl>
+            <div>
+              <dt>Bank before</dt>
+              <dd>{bank == null ? "Not set" : priceLabel(bank)}</dd>
+            </div>
+            <div>
+              <dt>Max price</dt>
+              <dd>{priceLabel(bank != null && sale > 0 && Number.isInteger(sale) ? bank + sale : null)}</dd>
+            </div>
+            <div>
+              <dt>Bank after</dt>
+              <dd>
+                <strong aria-live="polite">
+                  {after < 0
+                    ? `Over by ${priceLabel(-after)}`
+                    : invalidBalance
+                      ? "Too large"
+                      : priceLabel(after)}
+                </strong>
+              </dd>
+            </div>
+          </dl>
+        </div>
+        {bank == null && <p role="alert">Set your bank balance on the pitch first.</p>}
+        {!eligible && (
+          <p role="alert" className="error">
+            Club eligibility changed. Choose another replacement.
+          </p>
+        )}
+        {needsCheck && (
+          <div className="check-prices">
+            {deviations.map(([label, amount, reference]) => (
+              <p key={label}>
+                {label} is {priceLabel(Math.abs(amount - reference))} {amount > reference ? "above" : "below"}{" "}
+                the default.
+              </p>
+            ))}
+            <label>
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={accepted === checkKey}
+                onChange={(event) => setAccepted(event.target.checked ? checkKey : null)}
+              />{" "}
+              I checked these prices
+            </label>
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        <p>
+          Confirm only after making this transfer in FPL. This updates your local squad, bank and transfer
+          history.
+        </p>
+        <div className="squad-price-actions">
+          <Button variant="outline" type="button" onClick={onBack} disabled={busy}>
+            Undo
+          </Button>
+          <Button type="button" onClick={submit} disabled={blocked}>
+            Confirm transfer
+          </Button>
+        </div>
+      </form>
+    </section>
   );
 }

@@ -1,0 +1,427 @@
+.comparing .section-head,
+.period,
+.settle,
+.versus > div,
+.versus b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.comparing .section-head > :nth-last-child(2) {
+  margin-left: auto;
+}
+.versus {
+  display: grid;
+  grid-template-columns: 36% 32% 32%;
+  background: #eef4ff;
+  border-radius: 12px;
+  min-height: clamp(64px, 9vh, 84px);
+  flex: none;
+}
+.versus > div {
+  min-width: 0;
+  justify-content: center;
+}
+.versus > div:first-child {
+  flex-direction: column;
+  align-items: start;
+  gap: 1px;
+  padding-left: 18px;
+}
+.versus span {
+  min-width: 0;
+}
+.versus .shirt {
+  width: 40px;
+}
+.versus b {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+.versus > div:first-child b,
+.delta {
+  color: var(--blue);
+}
+.versus > div:not(:first-child) b:before {
+  content: "";
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  flex: none;
+}
+.versus > div:nth-child(2) b:before,
+.gw-series:first-child span {
+  background: repeating-linear-gradient(135deg, #8598b2 0 3px, #ccdaeb 3px 5px);
+}
+.versus > div:last-child b:before,
+.gw-series:nth-child(2) span {
+  background: var(--blue);
+}
+.comparison-body {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  scrollbar-width: thin;
+}
+.comparison-body > * {
+  flex: none;
+}
+.period {
+  justify-content: space-between;
+  min-height: 52px;
+}
+.period h2 {
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+.gw-chart {
+  display: flex;
+  flex: 1 0 92px;
+  max-height: 210px;
+  gap: 10px;
+  padding: 20px 0 24px;
+}
+.gw {
+  flex: 1;
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.gw:before {
+  content: "";
+  position: absolute;
+  bottom: var(--zero);
+  width: 100%;
+  border-bottom: 1px solid #c4d0e0;
+}
+.gw small {
+  position: absolute;
+  top: calc(100% + 4px);
+  font-size: 12px;
+}
+.gw-series {
+  position: relative;
+  width: 27%;
+  max-width: 30px;
+}
+.gw-series span,
+.gw-series b {
+  position: absolute;
+  width: 100%;
+  left: 0;
+}
+.gw-series b {
+  width: max-content;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+}
+.gw-series span {
+  border-radius: 3px;
+}
+.comparison-body [data-slot="table"] {
+  table-layout: fixed;
+}
+.comparison-body [data-slot="table"] :is(th, td) {
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 2px 4px;
+  width: 32%;
+  height: clamp(28px, 3.5vh, 40px);
+}
+.comparison-body [data-slot="table"] th:first-child {
+  width: 36%;
+  text-align: left;
+  color: var(--quiet);
+}
+.comparison-body .fixtures {
+  background: var(--color-muted);
+  font-weight: 650;
+}
+.comparison-body [data-slot="toggle-group"] {
+  padding: 2px;
+  border-radius: 6px;
+}
+.comparison-body [data-slot="toggle-group"] button {
+  height: 24px;
+  padding: 0 6px;
+  font-size: 13px;
+}
+.comparison-body [data-slot="toggle-group"] button:focus-visible {
+  outline-offset: -2px;
+}
+.comparison-body .fixtures ~ tr small {
+  display: block;
+}
+.settle {
+  padding: 10px 0;
+  border-top: 1px solid var(--rule);
+  flex-wrap: wrap;
+}
+.settle > div {
+  margin-right: auto;
+}
+.settle b {
+  display: block;
+  font-size: 18px;
+}
+.settle button {
+  font-weight: 640;
+  height: 40px;
+}
+.breakdown table {
+  width: 100%;
+  table-layout: fixed;
+}
+.breakdown th,
+.breakdown td {
+  overflow-wrap: anywhere;
+  text-align: center;
+  padding: 6px 3px;
+  border-bottom: 1px solid var(--rule);
+}
+.breakdown th:first-child,
+.breakdown caption {
+  text-align: left;
+}
+.breakdown caption {
+  font-weight: 700;
+}
+.breakdown small {
+  display: block;
+}
+.transfer-review form {
+  display: grid;
+  gap: 14px;
+}
+.transfer-review .squad-price-actions {
+  justify-content: flex-end;
+  margin: 0;
+}
+.transfer-review .review-prices,
+.transfer-review .squad-bank-preview {
+  margin: 0;
+}
+.transfer-review form > button {
+  justify-self: start;
+}
+.transfer-review .review-amount strong {
+  font-size: 18px;
+}
+.review-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+.review-pair .person {
+  min-width: 0;
+  gap: 6px;
+}
+.review-pair .person > svg {
+  width: 17px;
+  flex: none;
+  margin-left: auto;
+}
+@media (max-width: 1160px) {
+  .versus .shirt {
+    width: 28px;
+  }
+  .versus b {
+    font-size: 14px;
+  }
+  .settle {
+    gap: 4px;
+  }
+  .settle button {
+    font-size: 13px;
+    padding-inline: 7px;
+  }
+  .comparison-body [data-slot="table"] {
+    font-size: 13px;
+  }
+}
+@media (max-height: 790px) {
+  .versus {
+    min-height: 58px;
+  }
+  .period {
+    min-height: 45px;
+  }
+  .comparison-body [data-slot="table"] :is(th, td) {
+    height: 26px;
+    padding-block: 1px;
+  }
+  .settle {
+    padding: 5px 0;
+  }
+}
+@media (max-width: 960px) {
+  .comparing .section-head {
+    min-height: 54px;
+  }
+  .comparison-body {
+    display: block;
+  }
+  .gw-chart {
+    height: 140px;
+  }
+  .settle button,
+  .transfer-review button {
+    min-height: 44px;
+  }
+}
+@media (max-width: 560px) {
+  .comparing .section-head {
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  .comparing .section-head button {
+    padding-inline: 4px;
+    font-size: 12px;
+  }
+  .comparing .section-head svg[data-icon] {
+    display: none;
+  }
+  .versus {
+    grid-template-columns: 28% 36% 36%;
+  }
+  .versus .shirt {
+    display: none;
+  }
+  .versus > div:first-child {
+    padding-left: 6px;
+  }
+  .versus b {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .versus small {
+    font-size: 12px;
+  }
+  .period {
+    min-height: 52px;
+  }
+  .period h2 {
+    font-size: 14px;
+  }
+  .gw-chart {
+    gap: 4px;
+    height: 116px;
+  }
+  .gw-series {
+    width: 42%;
+  }
+  .gw-series b {
+    font-size: 10px;
+    letter-spacing: -0.04em;
+  }
+  .gw small {
+    font-size: 11px;
+  }
+  .comparison-body [data-slot="toggle-group"] button {
+    padding-inline: 3px;
+    font-size: 12px;
+  }
+  .comparison-body [data-slot="table"] :is(th, td) {
+    padding: 4px 2px;
+  }
+  .settle {
+    justify-content: space-between;
+  }
+  .settle > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .transfer-review input {
+    font-size: 16px;
+  }
+}
+
+.squad[data-preview] button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.preview-panel .transfer-review {
+  overflow: auto;
+  padding: 16px 4px;
+  font-size: 14px;
+}
+.transfer-review h1 {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.transfer-review .review-pair {
+  background: #eef4ff;
+  border-radius: 12px;
+  padding: 16px 10px;
+}
+.transfer-review form > p {
+  line-height: 1.5;
+}
+.settle > span {
+  font-size: 13px;
+  max-width: 24ch;
+}
+.transfer-review .review-pair .person b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.check-prices {
+  background: #fff6e6;
+  color: #603704;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.check-prices label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding-top: 8px;
+}
+.comparison-body .period [data-slot="toggle-group"] {
+  padding: 4px;
+}
+.comparison-body .period [data-slot="toggle-group"] button {
+  height: 32px;
+  padding-inline: 10px;
+}
+@media (max-width: 380px) {
+  .comparison-body .period [data-slot="toggle-group"] button {
+    padding-inline: 5px;
+  }
+  .comparison-body [data-slot="table"] :is(th, td) {
+    font-size: 12px;
+  }
+  .review-pair .person {
+    display: block;
+    position: relative;
+  }
+  .review-pair .person > svg {
+    position: absolute;
+    top: 40%;
+    right: -14px;
+  }
+  .review-pair .person b {
+    margin-top: 4px;
+  }
+  .gw-chart {
+    height: 106px;
+  }
+}
+
+@media (min-width: 961px) and (max-height: 700px) {
+  .comparing .section-head {
+    min-height: 56px;
+  }
+  .settle {
+    padding-block: 3px;
+  }
+}

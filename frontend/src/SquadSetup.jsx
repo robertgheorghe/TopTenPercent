@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import SquadPicker, { mobilePicker } from "./SquadPicker.jsx";
 import { amountError, toMillions, toTenths, valuation } from "./prices.js";
-import { clubCounts, currentPlayers } from "./scouting.js";
+import { clubCounts, currentPlayers, transferPreview } from "./scouting.js";
 import { requestJSON } from "./api.js";
 import SquadDetails from "./SquadDetails.jsx";
 
@@ -26,8 +26,8 @@ function SquadForm({ catalog, squad }) {
   const [draft, setDraft] = useState(() => draftFrom(squad));
   const [saved, setSaved] = useState(squad);
   const [dirty, setDirty] = useState(false);
+  const [preview, setPreview] = useState(null);
   const [discarding, setDiscarding] = useState(false);
-  const [logMode, setLogMode] = useState(false);
   const [confirmExcess, setConfirmExcess] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
@@ -57,7 +57,10 @@ function SquadForm({ catalog, squad }) {
   ];
   const bank = draft.bank === "" ? null : toTenths(draft.bank);
   const { sales, total, combined } = valuation(draft.picks, marketPrices.prices, bank);
-  const canLog = Boolean(saved && !dirty);
+  const transfer = preview && transferPreview(draft.picks, active, bank, preview);
+  const pitchValues = transfer
+    ? valuation(transfer.picks, marketPrices.prices, transfer.bank)
+    : { total, combined };
   const nextOpen = draft.picks.findIndex((pick) => !pick.player);
   const season = `${catalog.season}/${String(catalog.season + 1).slice(-2)}`;
   const captured = new Intl.DateTimeFormat("en-GB", {
@@ -82,6 +85,7 @@ function SquadForm({ catalog, squad }) {
   }, [editingBank]);
 
   function update(nextDraft) {
+    setPreview(null);
     setDraft(nextDraft);
     setDirty(true);
     setDiscarding(false);
@@ -90,12 +94,11 @@ function SquadForm({ catalog, squad }) {
     setError("");
   }
 
-  function updatePick(index, changes, bankAfter) {
+  function updatePick(index, changes) {
     update({
-      bank: bankAfter == null ? draft.bank : toMillions(bankAfter),
+      ...draft,
       picks: draft.picks.map((pick, i) => (i === index ? { ...pick, ...changes } : pick)),
     });
-    if (bankAfter != null) setNotice("Replacement and bank updated in your draft.");
   }
 
   function closeBankEditor() {
@@ -114,7 +117,7 @@ function SquadForm({ catalog, squad }) {
     }
     update({ ...draft, bank: toMillions(toTenths(bankEdit.trim())) });
     closeBankEditor();
-    setNotice("Bank updated in your draft.");
+    setNotice("Bank updated. Save squad to keep the change.");
   }
 
   async function refreshPrices() {
@@ -128,7 +131,7 @@ function SquadForm({ catalog, squad }) {
       });
       setMarketPrices(data);
       setConfirmExcess(false);
-      if (dirty) setNotice("FPL updated. Review your draft prices and bank before saving.");
+      if (dirty) setNotice("FPL updated. Review your purchase prices and bank before saving.");
     } catch (failure) {
       setRefreshError(
         (failure.detail || "Couldn’t refresh prices and stats. Try again.") +
@@ -160,11 +163,12 @@ function SquadForm({ catalog, squad }) {
           }),
         },
       });
+      setPreview(null);
       setSaved(data);
       setDraft(draftFrom(data));
       setDirty(false);
       setConfirmExcess(false);
-      setNotice(move ? "Transfer recorded. Squad and bank saved." : "Squad saved.");
+      setNotice(move ? "Transfer confirmed. Squad, bank and history updated." : "Squad saved.");
     } finally {
       setSaving(false);
     }
@@ -172,7 +176,7 @@ function SquadForm({ catalog, squad }) {
 
   async function save(event) {
     event.preventDefault();
-    if (saving || refreshing || active !== null || logMode) return;
+    if (saving || refreshing || active !== null || preview) return;
     setNotice("");
     setError("");
     if (nextOpen !== -1) {
@@ -200,14 +204,18 @@ function SquadForm({ catalog, squad }) {
   }
 
   function closePicker() {
+    setPreview(null);
     setActive(null);
-    setLogMode(false);
-    document.getElementById(`squad-slot-${active}`)?.focus({ preventScroll: true });
+    requestAnimationFrame(() =>
+      document.getElementById(`squad-slot-${active}`)?.focus({ preventScroll: true }),
+    );
   }
 
   function selectSlot(index, keyboard) {
-    if (active !== index) setActive(index);
-    else if (keyboard) document.getElementById("squad-search")?.focus();
+    if (active !== index) {
+      setPreview(null);
+      setActive(index);
+    } else if (keyboard) document.getElementById("squad-search")?.focus();
   }
 
   return (
@@ -218,7 +226,7 @@ function SquadForm({ catalog, squad }) {
         checkedAt={checkedAt}
         checkedLabel={checkedLabel}
         refreshing={refreshing}
-        saving={saving}
+        saving={saving || Boolean(preview)}
         refreshPrices={refreshPrices}
       />
       <main className="wrap">
@@ -249,11 +257,6 @@ function SquadForm({ catalog, squad }) {
               )}
             </div>
           )}
-          {logMode && active === null && (
-            <p role="status" className="data-note">
-              Select the player you sold on the pitch.
-            </p>
-          )}
           <div className="workspace">
             {active !== null && (
               <div className="squad-picker-home">
@@ -266,151 +269,142 @@ function SquadForm({ catalog, squad }) {
                   bank={bank}
                   players={players}
                   owned={owned}
+                  preview={preview}
+                  amounts={transfer?.amounts}
+                  onPreview={setPreview}
+                  onTransfer={saved && !dirty ? persist : null}
                   marketData={marketPrices}
                   saving={saving}
                   refreshing={refreshing}
-                  logMode={logMode}
-                  onLog={canLog ? persist : null}
-                  onConfirm={(pick, bankAfter) => updatePick(active, pick, bankAfter)}
+                  onConfirm={(pick) => updatePick(active, pick)}
                   onClose={closePicker}
                 />
               </div>
             )}
             <Pitch
-              picks={draft.picks}
+              picks={transfer?.picks ?? draft.picks}
               players={playersById}
               active={active}
               onSelect={selectSlot}
-              disabled={saving || editingBank}
-              dirty={dirty}
-              total={total}
-              bank={bank}
-              combined={combined}
+              disabled={saving || editingBank || Boolean(preview)}
+              preview={Boolean(preview)}
+              total={pitchValues.total}
+              bank={transfer ? transfer.bank : bank}
+              combined={pitchValues.combined}
             />
           </div>
-          <div className="management">
-            <div className="squad-tools">
-              <strong role="status">
-                {dirty ? "Unsaved draft" : saved ? "Saved squad" : "Set up your squad"}
-              </strong>
-              {saved && (
-                <button
-                  type="button"
-                  disabled={!canLog || saving || editingBank}
-                  onClick={() => {
-                    setActive(null);
-                    setLogMode(!logMode);
-                  }}
-                >
-                  {logMode ? "Cancel transfer" : "Log completed transfer"}
-                </button>
-              )}
-              {dirty &&
-                saved &&
-                active === null &&
-                !editingBank &&
-                !saving &&
-                (discarding ? (
-                  <>
-                    <span>Discard all unsaved picks and bank changes?</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDraft(draftFrom(saved));
-                        setDirty(false);
-                        setDiscarding(false);
-                        setConfirmExcess(false);
-                        setError("");
-                        setNotice("Returned to your saved squad.");
-                      }}
-                    >
+          {!preview && (
+            <div className="management">
+              <div className="squad-tools">
+                <strong role="status">
+                  {dirty ? "Unsaved changes" : saved ? "Saved squad" : "Set up your squad"}
+                </strong>
+                {dirty &&
+                  saved &&
+                  active === null &&
+                  !editingBank &&
+                  !saving &&
+                  (discarding ? (
+                    <>
+                      <span>Discard all unsaved picks and bank changes?</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPreview(null);
+                          setDraft(draftFrom(saved));
+                          setDirty(false);
+                          setDiscarding(false);
+                          setConfirmExcess(false);
+                          setError("");
+                          setNotice("Returned to your saved squad.");
+                        }}
+                      >
+                        Discard changes
+                      </button>
+                      <button type="button" onClick={() => setDiscarding(false)}>
+                        Keep changes
+                      </button>
+                    </>
+                  ) : (
+                    <button type="button" onClick={() => setDiscarding(true)}>
                       Discard changes
                     </button>
-                    <button type="button" onClick={() => setDiscarding(false)}>
-                      Keep draft
-                    </button>
-                  </>
-                ) : (
-                  <button type="button" onClick={() => setDiscarding(true)}>
-                    Discard draft
-                  </button>
-                ))}
-              {dirty && saved && (
-                <span>Log moves from your saved squad. Saving a draft won’t create a history entry.</span>
-              )}
-            </div>
-            <form className="squad-actions" onSubmit={editingBank ? applyBank : save} noValidate>
-              <div className={editingBank ? "squad-bank squad-bank-edit" : "squad-bank"}>
-                {editingBank ? (
-                  <>
-                    <label htmlFor="squad-bank">Cash in the bank (£m)</label>
-                    <div className="squad-bank-controls">
-                      <input
-                        id="squad-bank"
-                        ref={bankInput}
-                        type="text"
-                        inputMode="decimal"
-                        autoComplete="off"
-                        placeholder="0.0"
-                        value={bankEdit}
-                        aria-invalid={Boolean(bankError)}
-                        aria-describedby={bankError ? "squad-bank-error" : undefined}
-                        onChange={(event) => {
-                          setBankEdit(event.target.value);
-                          setBankError("");
-                        }}
-                        required
-                      />
-                      <button className="squad-primary" type="submit">
-                        Apply
-                      </button>
-                      <button type="button" onClick={closeBankEditor}>
-                        Cancel
-                      </button>
-                    </div>
-                    {bankError && (
-                      <p id="squad-bank-error" className="error" role="alert">
-                        {bankError}
-                      </p>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <button
-                      ref={bankButton}
-                      type="button"
-                      disabled={saving || logMode}
-                      onClick={() => {
-                        setActive(null);
-                        setBankEdit(draft.bank);
-                        setError("");
-                        setNotice("");
-                      }}
-                    >
-                      {draft.bank ? "Edit bank" : "Set bank"}
-                    </button>
-                  </>
-                )}
+                  ))}
+                {dirty && saved && <span>Manual corrections won’t appear in transfer history.</span>}
               </div>
-              {!editingBank && (
-                <button
-                  className="squad-primary"
-                  type="submit"
-                  disabled={saving || refreshing || active !== null || logMode || (!dirty && Boolean(saved))}
-                >
-                  {saving ? "Saving squad…" : "Save squad"}
-                </button>
-              )}
-              <p className="squad-notice" role="status" hidden={editingBank}>
-                {notice}
-              </p>
-              {error && (
-                <p className="error" role="alert">
-                  {error}
+              <form className="squad-actions" onSubmit={editingBank ? applyBank : save} noValidate>
+                <div className={editingBank ? "squad-bank squad-bank-edit" : "squad-bank"}>
+                  {editingBank ? (
+                    <>
+                      <label htmlFor="squad-bank">Cash in the bank (£m)</label>
+                      <div className="squad-bank-controls">
+                        <input
+                          id="squad-bank"
+                          ref={bankInput}
+                          type="text"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          placeholder="0.0"
+                          value={bankEdit}
+                          aria-invalid={Boolean(bankError)}
+                          aria-describedby={bankError ? "squad-bank-error" : undefined}
+                          onChange={(event) => {
+                            setBankEdit(event.target.value);
+                            setBankError("");
+                          }}
+                          required
+                        />
+                        <button className="squad-primary" type="submit">
+                          Apply
+                        </button>
+                        <button type="button" onClick={closeBankEditor}>
+                          Cancel
+                        </button>
+                      </div>
+                      {bankError && (
+                        <p id="squad-bank-error" className="error" role="alert">
+                          {bankError}
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        ref={bankButton}
+                        type="button"
+                        disabled={saving}
+                        onClick={() => {
+                          setActive(null);
+                          setBankEdit(draft.bank);
+                          setError("");
+                          setNotice("");
+                        }}
+                      >
+                        {draft.bank ? "Edit bank" : "Set bank"}
+                      </button>
+                    </>
+                  )}
+                </div>
+                {!editingBank && (dirty || !saved) && (
+                  <button
+                    className="squad-primary"
+                    type="submit"
+                    disabled={saving || refreshing || active !== null}
+                  >
+                    {saving ? "Saving squad…" : "Save squad"}
+                  </button>
+                )}
+                <p className="squad-notice" role="status" hidden={editingBank}>
+                  {notice}
                 </p>
-              )}
-            </form>
-          </div>
+                {error && (
+                  <p className="error" role="alert">
+                    {error}
+                  </p>
+                )}
+              </form>
+            </div>
+          )}
         </TabsContent>
         <SquadDetails
           players={playersById}

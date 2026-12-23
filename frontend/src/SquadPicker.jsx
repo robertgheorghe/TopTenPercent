@@ -58,8 +58,10 @@ export default function SquadPicker({
   marketData,
   onClose,
   onConfirm,
-  logMode,
-  onLog,
+  preview,
+  amounts,
+  onPreview,
+  onTransfer,
   saving,
   refreshing,
   visible,
@@ -69,12 +71,12 @@ export default function SquadPicker({
   const [candidateId, setCandidateId] = useState(null);
   const [correcting, setCorrecting] = useState(false);
   const candidate = players.find((player) => player.id === candidateId);
-  const scouting = Boolean(current && !correcting && !logMode);
+  const scouting = Boolean(current && !correcting);
   const manual = !current || correcting;
   const busy = saving || refreshing;
   const [weeks, setWeeks] = useState(6);
   const [stat, setStat] = useState("total_points");
-  const [sort, setSort] = useState({ column: current && !logMode ? "stat" : "price", ascending: false });
+  const [sort, setSort] = useState({ column: current ? "stat" : "price", ascending: false });
   const [error, setError] = useState("");
   const [showAll, setShowAll] = useState(false);
   const dialog = useRef(null);
@@ -93,7 +95,6 @@ export default function SquadPicker({
     retry,
   } = useReplacementBudget(current ? toTenths(current.price) : null, currentPrice, bank);
   const editing = entry?.mode === "price";
-  const reviewing = entry?.mode === "log" || entry?.mode === "draft";
   const affordableOnly = scouting && !showAll;
   const pool = candidates(players, owned, slot.position, current?.player.id, manual);
   const eligible = (player) => pool.some((item) => item.id === player.id);
@@ -148,6 +149,7 @@ export default function SquadPicker({
 
   function close() {
     if (saving) return;
+    if (preview) return onPreview(null);
     dialog.current.close();
     onClose();
   }
@@ -161,7 +163,7 @@ export default function SquadPicker({
   function openResult(player) {
     scrollPosition.current = resultList.current.scrollTop;
     if (scouting) setCandidateId(player.id);
-    else choose(player, logMode ? "log" : "pick");
+    else choose(player);
   }
 
   function returnToList(id) {
@@ -213,6 +215,7 @@ export default function SquadPicker({
   function escape(event) {
     if (event.key !== "Escape" || saving) return;
     event.preventDefault();
+    if (preview) return close();
     if (entry) {
       if (candidate) setEntry(null);
       else returnToList(entry.id);
@@ -234,18 +237,15 @@ export default function SquadPicker({
     close();
   }
 
-  async function confirmMove({ sale, cost, after }) {
-    if (entry.mode === "log") {
-      await onLog({
-        outgoing: current.player.id,
-        incoming: entry.id,
-        selling_price: sale,
-        purchase_price: cost,
-      });
-    } else {
-      onConfirm({ player: String(entry.id), price: toMillions(cost) }, after);
-    }
-    close();
+  async function confirmMove() {
+    if (busy || !preview || !onTransfer) return;
+    await onTransfer({
+      outgoing: current.player.id,
+      incoming: preview.incoming,
+      selling_price: amounts.sale,
+      purchase_price: amounts.cost,
+    });
+    onClose();
   }
 
   useLayoutEffect(() => {
@@ -263,17 +263,23 @@ export default function SquadPicker({
   const browsing = !entry && !candidate;
   const title = scouting
     ? "Scout " + slot.label.toLowerCase() + "s"
-    : logMode
-      ? "Who replaced " + current.player.name + "?"
-      : correcting
-        ? "Correct pick"
-        : "Choose a " + slot.label.toLowerCase();
+    : correcting
+      ? "Correct pick"
+      : "Choose a " + slot.label.toLowerCase();
 
   return (
     <dialog
       ref={dialog}
       id="squad-picker"
-      className={browsing ? "squad-picker market" : "squad-picker review"}
+      className={
+        preview
+          ? "squad-picker preview-panel"
+          : browsing
+            ? "squad-picker market"
+            : candidate
+              ? "squad-picker comparing"
+              : "squad-picker review"
+      }
       aria-labelledby="squad-picker-title"
       onCancel={(event) => {
         event.preventDefault();
@@ -305,42 +311,26 @@ export default function SquadPicker({
           busy={saving}
           title={title}
         />
-      ) : (
+      ) : candidate ? null : (
         <header className="squad-picker-head">
-          <div>
-            <h1 id="squad-picker-title">
-              {entry?.mode === "log"
-                ? "Log completed transfer"
-                : reviewing
-                  ? "Review replacement"
-                  : editing
-                    ? "Edit purchase price"
-                    : candidate
-                      ? "Compare players"
-                      : slot.name}
-            </h1>
-          </div>
+          <h1 id="squad-picker-title">{editing ? "Edit purchase price" : slot.name}</h1>
           <button ref={closeButton} disabled={saving} type="button" onClick={close}>
             Back to pitch
           </button>
         </header>
       )}
-      {reviewing ? (
+      {preview ? (
         <TransferReview
           current={current.player}
-          player={selected}
-          logging={entry.mode === "log"}
+          player={candidate}
           bank={bank}
-          sellingPrice={sellingPrice}
-          currentPrice={currentPrice}
-          marketPrice={marketPrices[entry.id]}
-          eligible={eligible(selected)}
-          loading={loading}
-          budgetStatus={budgetStatus}
-          retry={budgetError ? retry : null}
+          preview={preview}
+          amounts={amounts}
+          onChange={onPreview}
+          eligible={eligible(candidate)}
           busy={busy}
           onConfirm={confirmMove}
-          onBack={() => (candidate ? setEntry(null) : returnToList(entry.id))}
+          onBack={() => onPreview(null)}
         />
       ) : entry ? (
         <form className="squad-price-entry" onSubmit={confirm} noValidate>
@@ -383,17 +373,29 @@ export default function SquadPicker({
           season={season}
           current={current.player}
           candidate={candidate}
+          onClose={close}
+          closeButton={closeButton}
+          initialMetric={stat}
           weeks={weeks}
           setWeeks={setWeeks}
           marketData={marketData}
-          bank={bank}
           sellingPrice={sellingPrice}
           budget={budget}
           eligible={eligible(candidate)}
-          busy={busy}
+          busy={busy || loading}
           onBack={() => returnToList(candidate.id)}
-          onChoose={() => choose(candidate, "draft")}
-          onLog={onLog ? () => choose(candidate, "log") : null}
+          onChoose={
+            onTransfer
+              ? () =>
+                  onPreview({
+                    incoming: candidate.id,
+                    sellingPrice,
+                    marketPrice: marketPrices[candidate.id],
+                    saleEdit: null,
+                    costEdit: null,
+                  })
+              : null
+          }
         />
       ) : (
         <>

@@ -26,7 +26,7 @@ export function valuation(picks, prices, bank) {
   // Instant preview for unsaved picks, using the same integer rounding as fpl.transfers.
   const sales = picks.map(({ player, price }) => {
     const current = prices[player];
-    return current == null ? null : Math.min(current, Math.floor((toTenths(price) + current) / 2));
+    return current == null || !price ? null : Math.min(current, Math.floor((toTenths(price) + current) / 2));
   });
   const total = sales.every(value => value != null) ? sales.reduce((a, b) => a + b, 0) : null;
   return { sales, total, combined: total != null && bank != null ? total + bank : null };

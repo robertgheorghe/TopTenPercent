@@ -14,7 +14,7 @@ export default function SquadDetails({ picks, players, market, sales, history })
           <p>Pick players in Transfers to see their values.</p>
         ) : (
           <table>
-            <caption>Draft squad · prices in £m</caption>
+            <caption>Your squad · prices in £m</caption>
             <thead>
               <tr>
                 <th scope="col">Player</th>

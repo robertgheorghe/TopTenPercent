@@ -38,14 +38,16 @@ and **Save squad**. **Refresh** updates clubs, prices and scouting for the
 imported players. In **Transfers**, select a player on the pitch or list.
 Press `/` to search, use the arrow keys to browse and Enter to compare.
 **Show all** includes over-budget and unpriced options.
-**Apply to draft** previews the move. **Save squad** saves that draft locally.
-Open **Price details** for **Edit purchase price** or **Correct pick** without changing cash.
-**Player values** shows purchase price (PP), current price (CP) and selling price (SP).
+In **Compare**, choose the last three or six gameweeks and open **Breakdown**
+for scoring details. **Preview transfer** shows the updated squad and bank.
+Use **Edit prices** to match the actual sale and purchase, or **Undo** to
+return to Compare without saving. After making the move in FPL, choose
+**Confirm transfer** to update your local squad, bank and history together.
+The app never submits transfers to FPL. Undo is available until confirmation.
 
-After making a move in FPL, use **Log completed transfer** from the saved
-starting squad or comparison. Check both actual prices with **Edit prices**
-before **Save transfer**. Only this action adds to local transfer history.
-The app never submits a transfer to FPL.
+Use **Price details** for **Edit purchase price** or **Correct pick**.
+Save manual corrections with **Save squad**. They stay out of transfer history.
+**Player values** shows purchase price (PP), current price (CP) and selling price (SP).
 
 ## Development
 

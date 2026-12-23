@@ -109,40 +109,6 @@
   font-size: 0.875rem;
   color: var(--quiet);
 }
-.squad-comparison h4 {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.squad-comparison-period {
-  margin-block: 0.75rem;
-}
-.squad-comparison table {
-  width: 100%;
-  table-layout: fixed;
-  border-collapse: collapse;
-  margin-block: 0.75rem 0.5rem;
-  font-size: 0.875rem;
-  font-variant-numeric: tabular-nums;
-}
-.squad-comparison caption {
-  text-align: left;
-  font-weight: 700;
-}
-.squad-comparison th,
-.squad-comparison td {
-  padding: 0.375rem 0.25rem;
-  border-bottom: 1px solid var(--rule);
-  vertical-align: top;
-  overflow-wrap: anywhere;
-}
-.squad-comparison tbody th {
-  text-align: left;
-}
-.squad-comparison td {
-  text-align: center;
-}
-.squad-comparison th small,
-.squad-comparison td small,
 .squad-comparison-fixture {
   display: block;
 }
@@ -169,8 +135,7 @@
 .management,
 .squad-tools,
 .squad-actions,
-.squad-picker-head,
-.squad-comparison-period {
+.squad-picker-head {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -262,32 +227,18 @@ input[type="checkbox"] {
 .squad-picker-head h1 {
   font-size: 22px;
 }
-.squad-comparison,
 .squad-price-entry {
   overflow: auto;
   padding: 14px 8px;
   line-height: 1.5;
 }
-.squad-comparison h4,
 .squad-price-entry h4 {
   font-size: 17px;
   font-weight: 700;
 }
-.squad-comparison-period,
 .review p,
 .review label {
   margin-block: 8px;
-}
-.review summary {
-  cursor: pointer;
-  font-weight: 650;
-  padding: 10px 0;
-}
-.review table small {
-  display: block;
-}
-.review table th {
-  font-weight: 650;
 }
 .review .squad-price-entry label {
   display: block;
