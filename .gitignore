@@ -8,5 +8,6 @@ data/
 node_modules/
 frontend/dist/
 /PROJECT_DASHBOARD.md
+/PROJECT_HISTORY.md
 /PROJECT_OVERVIEW.md
 /RESEARCH.md

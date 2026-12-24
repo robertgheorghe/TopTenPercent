@@ -33,37 +33,16 @@ who all played in both completed gameweeks. Use their season-specific FPL IDs.
 cmd /c 'docker compose exec -T app python manage.py import_player_catalog < "data\validation-2026-11-07\snapshot.json"'
 ```
 
-Reload the page. Pick 15 players, enter purchase prices in £m, set your bank
-and **Save squad**. **Refresh** updates clubs, prices and scouting for the
-imported players. In **Transfers**, the pitch and list show current prices.
-Squad value totals those prices. The TopTenPercent logo opens **Current squad**.
-In **Pick Team**, set your starting XI, bench order, captain and vice-captain,
-then save before the displayed deadline. Save a lineup for each gameweek.
-Drag one player onto another to swap them. On touchscreens, drag from the
-swap icon. You can also use the swap buttons directly.
-**Points** follows the latest locked gameweek and applies automatic
-substitutions after FPL confirms the results. Select a player for details.
-In **Transfers**, select the player you want to replace. Use the info button
-to the left of a candidate to open their details, then choose **Compare**.
-Press `/` to search, use the arrow keys to browse and Enter to compare.
-**Show all** includes over-budget and unpriced options.
-**Club limit** marks players you can compare and preview. Confirmation is
-blocked if the move would leave more than three players from a club.
-In **Compare**, choose the last three or six gameweeks and open **Breakdown**
-for scoring details. **Preview transfer** shows the updated squad and bank.
-Switching away from **Transfers** closes the comparison and clears the
-selected player.
-Use **Edit prices** to match the actual sale and purchase, or **Undo** to
-return to Compare without saving. After making the move in FPL, choose
-**Confirm transfer** to update your local squad, bank and history together.
-The app never submits transfers to FPL. Undo is available until confirmation.
+Reload the page. In **Transfers**, pick 15 players, enter purchase prices in
+£m and set your bank. Choose **Save squad**, then **Refresh** for current
+prices, clubs and scouting.
 
-Use **Price details** for **Edit purchase price** or **Correct pick**.
-Save manual corrections with **Save squad**. They stay out of transfer history.
-In **Player values**, sort by purchase price (PP), current price,
-selling price (SP) or price change. Updating a purchase price returns you to
-**Player values** and leaves your bank unchanged. Save in **Transfers**.
-**History** groups confirmed transfers by the month they were recorded.
+Select a player to compare and preview replacements. Make the move in FPL
+first, then confirm the actual prices here to update your local squad, bank
+and history. The app never submits transfers to FPL.
+
+In **Current squad**, save your lineup in **Pick Team** before each
+gameweek deadline. **Points** shows the latest locked gameweek.
 
 ## Development
 
