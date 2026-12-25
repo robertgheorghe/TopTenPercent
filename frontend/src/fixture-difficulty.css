@@ -1,23 +1,10 @@
-.fixture-difficulty {
+.fixture-difficulty[data-level] {
   display: inline-block;
-  width: 1.25rem;
-  border-radius: 4px;
-  background: var(--color-muted);
-  color: var(--color-muted-foreground);
-  font-size: 12px;
-  font-weight: 750;
-  line-height: 1.25rem;
-  text-align: center;
-  text-decoration: none;
+  width: 0.6875rem;
+  height: 0.6875rem;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: #828895;
 }
-.fixture-difficulty[data-rating="1"] { background: #166045; color: white; }
-.fixture-difficulty[data-rating="2"] { background: #ccf1dd; color: #184d39; }
-.fixture-difficulty[data-rating="3"] { background: #e7ebf2; color: #35425a; }
-.fixture-difficulty[data-rating="4"] { background: #ffdae1; color: #822b45; }
-.fixture-difficulty[data-rating="5"] { background: #922743; color: white; }
-.difficulty-key {
-  margin-top: 6px;
-  color: var(--color-muted-foreground);
-  font-size: 13px;
-  text-align: center;
-}
+.fixture-difficulty[data-level="Easy"] { background: #138653; }
+.fixture-difficulty[data-level="Hard"] { background: #d33441; }

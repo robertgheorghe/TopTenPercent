@@ -1,14 +1,11 @@
 import "./fixture-difficulty.css";
 
 export function FixtureDifficulty({ value }) {
-  const label = value == null ? "FPL difficulty unavailable" : `FPL difficulty ${value} out of 5`;
+  const level = [null, "Easy", "Easy", "Average", "Hard", "Hard"][value];
+  const label = level ? `${level} fixture` : "FPL difficulty unavailable";
   return (
-    <abbr className="fixture-difficulty" data-rating={value} title={label} aria-label={label}>
-      {value ?? "–"}
-    </abbr>
+    <span className="fixture-difficulty" data-level={level} role="img" title={label} aria-label={label}>
+      {!level && "–"}
+    </span>
   );
-}
-
-export function DifficultyKey() {
-  return <p className="difficulty-key">FPL difficulty · 1 easiest to 5 hardest</p>;
 }

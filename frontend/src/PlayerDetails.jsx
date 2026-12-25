@@ -7,7 +7,7 @@ import { clubName } from "./clubs.js";
 import { priceLabel } from "./prices.js";
 import { sameRevision } from "./scouting.js";
 import Shirt from "./Shirt.jsx";
-import { DifficultyKey, FixtureDifficulty } from "./FixtureDifficulty.jsx";
+import { FixtureDifficulty } from "./FixtureDifficulty.jsx";
 import "./player-details.css";
 
 const positions = ["Goalkeeper", "Defender", "Midfielder", "Forward"];
@@ -42,7 +42,6 @@ function FixtureStrip({ weeks }) {
           ))}
         </ul>
       )}
-      {weeks.some((week) => week.matches?.length) && <DifficultyKey />}
     </section>
   );
 }
