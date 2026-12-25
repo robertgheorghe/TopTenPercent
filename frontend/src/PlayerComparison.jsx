@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { ArrowLeft, ArrowRight, X, List } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { chartScale, weekLabel, pointDifference } from "./comparison.js";
 import "./comparison.css";
 import { priceLabel } from "./prices.js";
 import { sameRevision } from "./scouting.js";
-import { requestJSON } from "./api.js";
+import useSnapshot from "./useSnapshot.js";
 
 const awardLabels = {
   minutes: "Appearance",
@@ -112,13 +112,8 @@ export default function PlayerComparison({
   const heading = useRef(null);
   const details = useRef(null);
   const [metric, setMetric] = useState(initialMetric === "points_per_game" ? initialMetric : "ownership");
-  const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState(null);
   const url = `/api/squad/comparison/${season}/${current.id}/${candidate.id}/?weeks=${weeks}`;
-  const response =
-    result?.url === url && result.checkedAt === checkedAt && result.attempt === attempt
-      ? result.data
-      : undefined;
+  const { data: response, retry } = useSnapshot(url, checkedAt);
   const mismatch =
     response &&
     (!sameRevision(response.checked_at, checkedAt) ||
@@ -131,20 +126,6 @@ export default function PlayerComparison({
   useLayoutEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    async function load() {
-      try {
-        const payload = await requestJSON(url, { signal: controller.signal });
-        if (!controller.signal.aborted) setResult({ url, checkedAt, attempt, data: payload });
-      } catch {
-        if (!controller.signal.aborted) setResult({ url, checkedAt, attempt, data: null });
-      }
-    }
-    load();
-    return () => controller.abort();
-  }, [url, checkedAt, attempt]);
 
   const players = [current, candidate];
   const awards = new Set(data?.players.flatMap((player) => Object.keys(player.breakdown ?? {})));
@@ -238,7 +219,7 @@ export default function PlayerComparison({
             <p className="error" role="alert">
               Couldn’t load the comparison.
             </p>
-            <Button variant="outline" onClick={() => setAttempt(attempt + 1)}>
+            <Button variant="outline" onClick={retry}>
               Retry comparison
             </Button>
           </div>

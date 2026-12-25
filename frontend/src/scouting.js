@@ -10,6 +10,11 @@ export function currentPlayers(players, teams) {
   });
 }
 
+// A second tab can save a new signing before this tab has refreshed its catalog.
+export function lineupMissingPlayer(lineup, players) {
+  return !!lineup && [...lineup.starters, ...lineup.bench].some((id) => !players.has(String(id)));
+}
+
 export function clubCounts(players) {
   const counts = new Map();
   for (const player of players) {

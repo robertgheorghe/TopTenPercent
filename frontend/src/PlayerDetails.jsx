@@ -1,8 +1,8 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, BarChart3, CalendarDays, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { requestJSON } from "./api.js";
+import useSnapshot from "./useSnapshot.js";
 import { clubName } from "./clubs.js";
 import { priceLabel } from "./prices.js";
 import { sameRevision } from "./scouting.js";
@@ -96,13 +96,10 @@ export default function PlayerDetails({ player, season, market, onClose, action,
   const changedView = useRef(false);
   const titleId = useId();
   const [full, setFull] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState(null);
   const checkedAt = market.checked_at;
   const stats = market.stats[player.id];
   const url = `/api/squad/player/${season}/${player.id}/`;
-  const data = result?.url === url && result.checkedAt === checkedAt && result.attempt === attempt
-    ? result.data : undefined;
+  const { data, retry } = useSnapshot(url, checkedAt);
   const revisionMismatch = Boolean(data && (
     data.season !== season || data.id !== player.id || !sameRevision(checkedAt, data.checked_at)
   ));
@@ -122,20 +119,6 @@ export default function PlayerDetails({ player, season, market, onClose, action,
     dialog.current.scrollTop = 0;
     (full ? title : profileButton).current?.focus({ preventScroll: true });
   }, [full]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    async function load() {
-      try {
-        const payload = await requestJSON(url, { signal: controller.signal });
-        if (!controller.signal.aborted) setResult({ url, checkedAt, attempt, data: payload });
-      } catch {
-        if (!controller.signal.aborted) setResult({ url, checkedAt, attempt, data: null });
-      }
-    }
-    load();
-    return () => controller.abort();
-  }, [url, checkedAt, attempt]);
 
   function close(next) {
     dialog.current.close();
@@ -205,7 +188,7 @@ export default function PlayerDetails({ player, season, market, onClose, action,
           </>
         )}
         {(data === null || (verified && data.history_unavailable)) && (
-          <Button variant="outline" onClick={() => setAttempt((value) => value + 1)}>Retry player details</Button>
+          <Button variant="outline" onClick={retry}>Retry player details</Button>
         )}
       </div>
       <div className="player-details-actions">

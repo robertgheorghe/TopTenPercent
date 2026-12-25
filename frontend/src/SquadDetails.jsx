@@ -4,7 +4,7 @@ import { TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { priceLabel, toMillions } from "./prices.js";
-import { playerValues, sortedValues, squadValue } from "./values.js";
+import { sortedValues } from "./values.js";
 import Shirt from "./Shirt.jsx";
 import "./details.css";
 
@@ -113,10 +113,8 @@ function History({ history, players }) {
 }
 
 export default function SquadDetails({
-  picks,
+  values: { rows, size, current },
   players,
-  market,
-  sales,
   history,
   bank,
   dirty,
@@ -124,15 +122,13 @@ export default function SquadDetails({
   onEdit,
 }) {
   const [sort, setSort] = useState({ key: null, ascending: true });
-  const rows = playerValues(picks, market, sales);
-  const current = squadValue(rows, picks.length);
   return (
     <>
       <TabsContent value="values" className="squad-details">
         <header>
           <h1>Player values</h1>
           <span>
-            {rows.length} / {picks.length} players
+            {rows.length} / {size} players
           </span>
         </header>
         {preview ? (
@@ -160,7 +156,7 @@ export default function SquadDetails({
             </dl>
             {current == null && (
               <p>
-                {rows.length < picks.length
+                {rows.length < size
                   ? "Select all 15 players to see squad totals."
                   : "Some prices are unavailable. Refresh to check for updates."}
               </p>

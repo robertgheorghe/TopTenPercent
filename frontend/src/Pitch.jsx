@@ -16,6 +16,10 @@ export const slots = groups.flatMap(({ position, label, count }) =>
   Array.from({ length: count }, (_, index) => ({ position, label, name: `${label} ${index + 1}` })),
 );
 
+export function PitchMarkings() {
+  return <div className="chalk" aria-hidden="true"><i /><span /><i /><b /><b /><b /><b /></div>;
+}
+
 function PitchIcon() {
   return (
     <svg
@@ -45,8 +49,6 @@ export default function Pitch({
   currentValue,
   prices,
   bank,
-  slotIdPrefix = "squad-slot",
-  detailsView = false,
 }) {
   const [view, setView] = useState("pitch");
   const list = useRef(null);
@@ -73,13 +75,12 @@ export default function Pitch({
     return (
       <button
         key={slot.name}
-        id={`${slotIdPrefix}-${index}`}
+        id={`squad-slot-${index}`}
         type="button"
         className={view === "pitch" ? "slot" : undefined}
         title={title}
         aria-label={`${slot.name}, ${title}`}
-        aria-pressed={detailsView ? undefined : index === active}
-        aria-haspopup={detailsView && player ? "dialog" : undefined}
+        aria-pressed={index === active}
         aria-controls={index === active ? "squad-picker" : undefined}
         disabled={disabled}
         onClick={(event) => onSelect(index, event.detail === 0)}
@@ -114,7 +115,7 @@ export default function Pitch({
     <section className="squad" data-preview={preview || undefined} aria-label="Squad">
       <div className="section-head">
         <div className="headtitle">
-          <h2>{preview ? "After transfer" : detailsView ? "Current squad" : "Your squad"}</h2>
+          <h2>{preview ? "After transfer" : "Your squad"}</h2>
           <span className="price-hint">Current price</span>
         </div>
         <Segment
@@ -141,15 +142,7 @@ export default function Pitch({
       </div>
       {view === "pitch" ? (
         <div className="pitch">
-          <div className="chalk" aria-hidden="true">
-            <i />
-            <span />
-            <i />
-            <b />
-            <b />
-            <b />
-            <b />
-          </div>
+          <PitchMarkings />
           {groups.map(({ position, label }) => (
             <div key={position} className="line" role="group" aria-label={label + "s"}>
               {slots.map((slot, index) => slot.position === position && renderSlot(slot, index))}

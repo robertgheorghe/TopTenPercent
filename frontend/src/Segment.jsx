@@ -3,7 +3,6 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 export default function Segment({ label, value, choices, onChange }) {
   return (
     <ToggleGroup
-      spacing={1}
       value={[value]}
       aria-label={label}
       onValueChange={(values) => {

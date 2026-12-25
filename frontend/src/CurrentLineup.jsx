@@ -3,6 +3,8 @@ import { ArrowLeftRight, CalendarDays, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { requestJSON } from "./api.js";
+import { PitchMarkings } from "./Pitch.jsx";
+import { lineupMissingPlayer } from "./scouting.js";
 import Shirt from "./Shirt.jsx";
 import "./lineup.css";
 
@@ -225,7 +227,7 @@ function LineupPitch({ lineup, players, onPlayer, subtitle, selected, onSwap, on
       onDragStart={onSwap ? (event) => event.preventDefault() : undefined}
     >
       <div className="pitch lineup-pitch" aria-label="Starting XI">
-        <div className="chalk" aria-hidden="true"><i /><span /><i /><b /><b /><b /><b /></div>
+        <PitchMarkings />
         {positionNames.map((name, index) => (
           <div className="line lineup-row" role="group" aria-label={name} key={name}>
             {lineup.starters.filter((id) => players.get(String(id)).position === index + 1).map((id) => tile(id))}
@@ -389,6 +391,9 @@ export function LineupReminder({ season, revision, onReview }) {
 
 function PickTeam({ url, revision, players, onPlayer, onTransfers, dirty }) {
   const { data, setData, error, loading, refresh, expired } = useOpenLineup(url, revision);
+  if (lineupMissingPlayer(data?.lineup, players)) {
+    return <p role="alert">New players are available. Reload the page to see your lineup.</p>;
+  }
 
   return (
     <>
@@ -431,6 +436,9 @@ function pointLabel(result, status, doubled) {
 
 function GameweekPoints({ url, players, onPlayer }) {
   const { data, error, loading, refresh } = useGameweek(url, null, 60_000);
+  if (lineupMissingPlayer(data?.lineup, players)) {
+    return <p role="alert">New players are available. Reload the page to see your points.</p>;
+  }
   const score = data?.score;
   const status = data?.status === "awaiting" ? "Awaiting kickoff"
     : data?.status === "provisional" ? "Live, provisional" : score?.settled ? "Final" : "Incomplete results";

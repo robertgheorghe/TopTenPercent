@@ -1,13 +1,13 @@
 import { Activity, useEffect, useLayoutEffect, useRef, useState } from "react";
 import SquadPicker, { mobilePicker } from "./SquadPicker.jsx";
-import { amountError, toMillions, toTenths, valuation } from "./prices.js";
+import { amountError, toMillions, toTenths } from "./prices.js";
 import { clubCounts, currentPlayers, transferPreview } from "./scouting.js";
 import { requestJSON } from "./api.js";
+import useSnapshot from "./useSnapshot.js";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { correctPick } from "./values.js";
+import { correctPick, squadValues } from "./values.js";
 import SquadDetails from "./SquadDetails.jsx";
-import { playerValues, squadValue } from "./values.js";
 
 import WorkspaceHeader from "./WorkspaceHeader.jsx";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -78,13 +78,10 @@ function SquadForm({ catalog, squad }) {
     ...new Set(owned.filter((player) => counts.get(player.clubId) > 3).map((player) => player.club)),
   ];
   const bank = draft.bank === "" ? null : toTenths(draft.bank);
-  const { sales } = valuation(draft.picks, marketPrices.prices, bank);
+  const values = squadValues(draft.picks, marketPrices.prices, bank);
   const transfer = preview && transferPreview(draft.picks, active, bank, preview);
   const pitchPicks = transfer?.picks ?? draft.picks;
-  const pitchSales = transfer
-    ? valuation(transfer.picks, marketPrices.prices, transfer.bank).sales
-    : sales;
-  const pitchRows = playerValues(pitchPicks, marketPrices.prices, pitchSales);
+  const pitchValues = transfer ? squadValues(pitchPicks, marketPrices.prices, transfer.bank) : values;
   const nextOpen = draft.picks.findIndex((pick) => !pick.player);
   const season = `${catalog.season}/${String(catalog.season + 1).slice(-2)}`;
   const captured = new Intl.DateTimeFormat("en-GB", {
@@ -391,7 +388,7 @@ function SquadForm({ catalog, squad }) {
             <Pitch
               picks={pitchPicks}
               prices={marketPrices.prices}
-              currentValue={squadValue(pitchRows, slots.length)}
+              currentValue={pitchValues.current}
               players={playersById}
               active={active}
               onSelect={selectSlot}
@@ -519,7 +516,7 @@ function SquadForm({ catalog, squad }) {
         </TabsContent>
         <SquadDetails
           players={playersById}
-          picks={draft.picks}
+          values={values}
           bank={bank}
           dirty={dirty}
           preview={preview}
@@ -532,8 +529,6 @@ function SquadForm({ catalog, squad }) {
                   setTab("transfers");
                 }
           }
-          sales={sales}
-          market={marketPrices.prices}
           history={saved?.history ?? []}
         />
         <footer>
@@ -557,43 +552,17 @@ function SquadForm({ catalog, squad }) {
 }
 
 export default function SquadSetup() {
-  const [result, setResult] = useState(null);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    async function load() {
-      try {
-        const data = await requestJSON("/api/squad/", { signal: controller.signal });
-        if (!controller.signal.aborted) setResult(data);
-      } catch {
-        if (!controller.signal.aborted) setFailed(true);
-      }
-    }
-    load();
-    return () => controller.abort();
-  }, [attempt]);
+  const { data: result, retry } = useSnapshot("/api/squad/");
 
   if (result?.catalog) return <SquadForm catalog={result.catalog} squad={result.squad} />;
 
   return (
     <main className="wrap startup">
       <h1>TopTenPercent</h1>
-      {failed ? (
+      {result === null ? (
         <>
-          <p className="error" role="alert">
-            Couldn’t load the squad.
-          </p>
-          <Button
-            type="button"
-            onClick={() => {
-              setFailed(false);
-              setAttempt(attempt + 1);
-            }}
-          >
-            Retry loading squad
-          </Button>
+          <p className="error" role="alert">Couldn’t load the squad.</p>
+          <Button type="button" onClick={retry}>Retry loading squad</Button>
         </>
       ) : !result ? (
         <p role="status">Loading squad…</p>

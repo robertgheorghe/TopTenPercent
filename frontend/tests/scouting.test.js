@@ -1,8 +1,8 @@
-import { correctPick, playerValues, sortedValues, squadValue } from "../src/values.js";
+import { correctPick, playerValues, sortedValues, squadValue, squadValues } from "../src/values.js";
 import { chartScale, pointDifference, weekLabel } from "../src/comparison.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { emptyReason, candidates, clubRestriction, currentPlayers, shortlist, reviewAmounts, transferPreview, sameRevision } from "../src/scouting.js";
+import { emptyReason, candidates, clubRestriction, currentPlayers, lineupMissingPlayer, shortlist, reviewAmounts, transferPreview, sameRevision } from "../src/scouting.js";
 import { amountError, toMillions, toTenths, valuation } from "../src/prices.js";
 
 const players = currentPlayers(["ARS", "ARS", "ARS", "EVE", "ARS", "FUL", "MCI", "BOU", "LIV"]
@@ -25,6 +25,14 @@ const search = options => ids(shortlist(pool, market, {
   query: "", affordableOnly: false, budget: 56,
   stat: "total_points", sort: { column: "stat", ascending: false }, ...options,
 }));
+
+test("an older catalog detects an unknown starter or substitute but allows an unsaved week", () => {
+  const catalog = new Map(players.map(player => [String(player.id), player]));
+  assert.equal(lineupMissingPlayer(null, catalog), false);
+  assert.equal(lineupMissingPlayer({ starters: [1], bench: [2] }, catalog), false);
+  assert.equal(lineupMissingPlayer({ starters: [99], bench: [2] }, catalog), true);
+  assert.equal(lineupMissingPlayer({ starters: [1], bench: [99] }, catalog), true);
+});
 
 test("show over-limit candidates and release the outgoing player's club slot", () => {
   assert.deepEqual(ids(pool), [5, 6, 7, 8]);
@@ -163,7 +171,9 @@ test("preview projects only the selected pick and leaves the original squad inta
 
 test("player values distinguish market change from selling profit and preserve slot order", () => {
   const picks = [{ player: "3", price: "5.0" }, { player: "4", price: "6.2" }];
-  const rows = playerValues(picks, { 3: 53, 4: 60 }, [51, 60]);
+  const { rows, current, size } = squadValues(picks, { 3: 53, 4: 60 }, 4);
+  assert.equal(current, 113);
+  assert.equal(size, picks.length);
   assert.deepEqual(rows.map(row => row.change), [3, -2]);
   assert.equal(squadValue(rows, 2), 113);
   assert.equal(squadValue(rows, 15), null);

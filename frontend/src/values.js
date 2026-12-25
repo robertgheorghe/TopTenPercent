@@ -1,4 +1,10 @@
-import { toTenths } from "./prices.js";
+import { toTenths, valuation } from "./prices.js";
+
+export function squadValues(picks, prices, bank) {
+  const { sales } = valuation(picks, prices, bank);
+  const rows = playerValues(picks, prices, sales);
+  return { rows, size: picks.length, current: squadValue(rows, picks.length) };
+}
 
 export function playerValues(picks, market, sales) {
   return picks.flatMap(({ player, price }, index) => {
