@@ -96,16 +96,15 @@ class SquadSetupTests(APITestCase):
         squad = self.client.put(self.url, self.valid_squad(), format="json").json()
         bootstrap = snapshot["observations"]["bootstrap-static/"]["payload"]
         events = bootstrap["events"]
-        fixtures = {gw: [{"id": 10 + gw, "event": gw, "team_h": 1, "team_a": 2,
-                          "started": gw == 1, "finished": gw == 1}] for gw in [1, 2]}
+        fetch = official_refresh(official_snapshot()["observations"]["bootstrap-static/"])
+        fixtures = fetch("fixtures/", timeout=8)["payload"]
         live = {"elements": [
             {"id": pid, "stats": {"total_points": 0 if pid in (3, 13) else 4,
                                  "minutes": 0 if pid in (3, 13) else 90,
                                  "yellow_cards": 0, "red_cards": 0}}
             for pid in range(1, 17)
         ]}
-        payloads = {"bootstrap-static/": bootstrap, "event/1/live/": live,
-                    **{f"fixtures/?event={gw}": rows for gw, rows in fixtures.items()}}
+        payloads = {"bootstrap-static/": bootstrap, "event/1/live/": live, "fixtures/": fixtures}
         official.side_effect = lambda season, path, ttl: payloads[path]
         url = f"{self.url}lineup/2026/"
         initial = self.client.get(url).json()
@@ -125,14 +124,28 @@ class SquadSetupTests(APITestCase):
         self.assertEqual(provisional["status"], "provisional")
         self.assertEqual(provisional["score"]["substitutions"], [])
 
-        picks = self.valid_squad()
-        picks["revision"] = squad["revision"]
-        picks["picks"][-1]["player_id"] = 16
-        self.assertEqual(self.client.put(self.url, picks, format="json").status_code, 200)
-        self.assertNotIn(15, self.client.get(url).json()["lineup"]["starters"])
+        self.assertEqual(self.client.put(url, {**save_data, "gameweek": 2}, format="json").status_code, 200)
+        move = {"season": 2026, "revision": squad["revision"], "outgoing": 15, "incoming": 16,
+                "selling_price": 51, "purchase_price": 51}
+        self.assertEqual(self.client.post(self.url + "transfers/", move, format="json").status_code, 201)
+        review = self.client.get(url).json()
+        self.assertTrue(review["squad_changed"])
+        self.assertFalse(review["saved"])
+        self.assertEqual(review["gameweek"]["id"], 2)
+        self.assertIn(16, review["lineup"]["starters"])
+        resave = {**review["lineup"], "captain": 13, "vice": 8, "gameweek": 2,
+                  "squad_revision": review["squad_revision"], "revision": review["revision"]}
+        self.assertEqual(self.client.put(url, resave, format="json").status_code, 200)
+        self.assertFalse(self.client.get(url).json()["squad_changed"])
         events[0].update(finished=True, data_checked=True)
+        for incomplete in ([], fixtures[1:], fixtures[:-1]):
+            with self.subTest(fixture_count=len(incomplete)), patch.dict(payloads, {"fixtures/": incomplete}):
+                self.assertEqual(self.client.get(url + "points/").status_code, 502)
+                self.assertEqual(self.client.get(url).status_code, 502)
         points = self.client.get(url + "points/").json()
         self.assertEqual(points["status"], "final")
+        self.assertTrue(points["results"]["3"]["blank"])
+        self.assertFalse(points["results"]["13"]["blank"])
         self.assertIn(15, points["lineup"]["starters"])
         self.assertEqual(points["score"]["substitutions"], [{"out": 3, "in": 6}, {"out": 13, "in": 7}])
         self.assertEqual(points["score"]["captain"], 8)
@@ -214,7 +227,6 @@ class SquadSetupTests(APITestCase):
         elements = observation["payload"]["elements"]
         elements[0].update(now_cost=54, selected_by_percent="12.7")
         elements[1]["now_cost"] = None
-        elements.append({"id": 99, "now_cost": 50})
         fetch.side_effect = official_refresh(observation)
         url = f"{self.url}prices/"
         response = self.client.post(url, {"season": 2026}, format="json")
@@ -226,7 +238,6 @@ class SquadSetupTests(APITestCase):
         self.assertEqual(last_success["prices"]["1"], 54)
         self.assertEqual(len(last_success["prices"]), 15)
         self.assertNotIn("2", last_success["prices"])
-        self.assertNotIn("99", last_success["prices"])
         self.assertEqual(last_success["checked_at"], observation["fetched_at"])
         self.assertEqual(last_success["stats"]["1"], {
             "total_points": 6, "points_per_game": 6, "form": 6, "ownership": 12.7,
@@ -238,6 +249,7 @@ class SquadSetupTests(APITestCase):
         observation["payload"]["elements"][0]["now_cost"] = 59
         self.assertEqual(self.client.post(url, {"season": 2026}, format="json").json(), last_success)
         data = self.client.get(self.url).json()
+        self.assertEqual(last_success.pop("players"), data["catalog"]["players"])
         self.assertEqual(data["catalog"]["market_prices"], last_success)
         self.assertEqual(data["squad"], saved)
 
@@ -249,6 +261,53 @@ class SquadSetupTests(APITestCase):
         self.assertEqual(current["breakdown"]["clean_sheets"], 4)
         self.assertEqual(current["recent"][0]["matches"][0]["id"], 10)
         self.assertIsNone(candidate["total"])
+
+    @patch("toptenpercent.market.fetch_observation")
+    def test_refresh_appends_valid_signings_without_replacing_the_import_or_saved_picks(self, fetch):
+        move = self.save_start()
+        observation = official_snapshot()["observations"]["bootstrap-static/"]
+        fetch.side_effect = official_refresh(observation)
+        url = self.url + "prices/"
+        self.assertEqual(self.client.post(url, {"season": 2026}, format="json").status_code, 200)
+        before = self.client.get(self.url).json()
+        elements = observation["payload"]["elements"]
+        observation["fetched_at"] = "2026-11-08T17:18:49+00:00"
+        signing = {**elements[-1], "id": 99, "web_name": "New", "first_name": "New",
+                   "second_name": "Forward", "team": 4, "now_cost": 54}
+        for invalid in ({"id": 99, "now_cost": 50}, {**signing, "web_name": " "},
+                        {**signing, "element_type": True}, {**signing, "team": 77},
+                        {**signing, "now_cost": -1}, {**signing, "id": 1}):
+            with self.subTest(invalid=invalid):
+                elements.append(invalid)
+                self.assertEqual(self.client.post(url, {"season": 2026}, format="json").status_code, 502)
+                elements.pop()
+                self.assertEqual(self.client.get(self.url).json(), before)
+
+        elements.append(signing)
+        response = self.client.post(url, {"season": 2026}, format="json")
+        self.assertEqual(response.status_code, 200, response.json())
+        market = response.json()
+        expected = before["catalog"]["players"] + [
+            {"id": 99, "name": "New", "full_name": "New Forward", "position": 4, "club": "FUL"}
+        ]
+        self.assertEqual(market["players"], expected)
+        self.assertEqual(market["prices"]["99"], 54)
+        self.assertEqual(market["teams"]["99"]["id"], 4)
+        self.assertEqual(market["stats"]["99"]["total_points"], 0)
+        comparison = self.client.get(self.url + "comparison/2026/15/99/").json()
+        self.assertIsNone(comparison["players"][1]["total"])
+
+        observation["fetched_at"] = "2026-11-09T17:18:49+00:00"
+        repeat = self.client.post(url, {"season": 2026}, format="json").json()
+        self.assertEqual(repeat["players"], expected)
+        self.import_catalog(official_snapshot())
+        after = self.client.get(self.url).json()
+        self.assertEqual(after["catalog"]["players"], expected)
+        self.assertEqual(after["squad"], before["squad"])
+        move.update(incoming=99, checked_at=repeat["checked_at"])
+        result = self.client.post(self.url + "transfers/", move, format="json")
+        self.assertEqual(result.status_code, 201, result.json())
+        self.assertEqual(result.json()["picks"][-1], {"player_id": 99, "purchase_price": 54})
 
     @patch("toptenpercent.market.fetch_observation")
     def test_player_details_use_verified_fixtures_and_cache_matched_official_history(self, fetch):
@@ -321,7 +380,9 @@ class SquadSetupTests(APITestCase):
         self.assertEqual(self.client.post(url, season, format="json").status_code, 502)
         observation["payload"]["events"][0]["deadline_time"] = "2027-08-21T17:30:00Z"
         self.assertEqual(self.client.post(url, season, format="json").status_code, 409)
-        self.assertEqual(self.client.get(self.url).json()["catalog"]["market_prices"], last_success)
+        catalog = self.client.get(self.url).json()["catalog"]
+        self.assertEqual(last_success.pop("players"), catalog["players"])
+        self.assertEqual(catalog["market_prices"], last_success)
 
     def test_import_rejects_invalid_clubs_and_names(self):
         for change in ({"team": True}, {"team": 45}, {"web_name": None}, {"second_name": " "}):

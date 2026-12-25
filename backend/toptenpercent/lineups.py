@@ -9,10 +9,11 @@ from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
 
 from fpl.fetch import fetch_observation
-from fpl.identity import by_id
+from fpl.identity import by_id, club_names
 from fpl.lineups import (
     default_lineup, gameweek_results, gameweek_window, lineup_points, pick_fixtures, validate_lineup,
 )
+from fpl.scouting import schedule
 
 from .models import GameweekLineup, PlayerCatalog, Squad
 
@@ -39,11 +40,12 @@ def calendar(season):
     return bootstrap, events
 
 
-def fixture_list(season, gw):
-    fixtures = by_id(official(season, f"fixtures/?event={gw}", 60))
-    if any(fixture["event"] != gw for fixture in fixtures.values()):
-        raise ValueError("Fixture gameweek mismatch")
-    return fixtures
+def fixture_list(catalog, bootstrap, events, gw):
+    # Only a complete season can distinguish a blank from a missing match.
+    rows = official(catalog.season, "fixtures/", 60)
+    coverage = PlayerCatalog.objects.values_list("scouting__coverage", flat=True).get(pk=catalog.pk)
+    by_week, _ = schedule(rows, events, club_names(bootstrap["teams"]), coverage or {})
+    return by_week[gw]
 
 
 def current_catalog(season, *, lock=False):
@@ -131,7 +133,7 @@ def lineup(request, season):
         return Response({
             **response, "lineup": picks, "saved": saved, "squad_changed": bool(record and not saved),
             "revision": record.revision if record else 0, "squad_revision": squad.revision,
-            "fixtures": pick_fixtures(owned, fixture_list(season, gw), bootstrap),
+            "fixtures": pick_fixtures(owned, fixture_list(catalog, bootstrap, events, gw), bootstrap),
         })
     except (OSError, HTTPException, KeyError, TypeError, ValueError, AttributeError):
         return Response({"detail": "Couldn’t verify the FPL deadline or fixtures. Try again."}, status=502)
@@ -152,7 +154,7 @@ def points(request, season):
         record = lineup_record(squad, gw) if squad else None
         if record is None:
             return Response({"gameweek": gw, "lineup": None})
-        fixtures = fixture_list(season, gw)
+        fixtures = fixture_list(catalog, bootstrap, events, gw)
         started = any(f.get("started") is True or f.get("finished") is True for f in fixtures.values())
         final = event.get("data_checked") is True and event.get("finished") is True and all(
             fixture.get("finished") is True for fixture in fixtures.values()

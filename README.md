@@ -34,8 +34,8 @@ cmd /c 'docker compose exec -T app python manage.py import_player_catalog < "dat
 ```
 
 Reload the page. In **Transfers**, pick 15 players, enter purchase prices in
-£m and set your bank. Choose **Save squad**, then **Refresh** for current
-prices, clubs and scouting.
+£m and set your bank. Choose **Save squad**, then **Refresh** for new
+players, current prices, clubs and scouting.
 
 Select a player to compare and preview replacements. Make the move in FPL
 first, then confirm the actual prices here to update your local squad, bank

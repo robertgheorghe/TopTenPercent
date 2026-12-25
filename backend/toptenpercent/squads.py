@@ -6,13 +6,11 @@ from rest_framework.decorators import api_view, parser_classes
 from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
 
+from fpl.identity import POSITION_COUNTS
 from fpl.transfers import MAX_AMOUNT
 
 from .market import market_price_payload, market_revision
 from .models import CompletedTransfer, PlayerCatalog, Squad
-
-
-POSITION_COUNTS = {1: 2, 2: 5, 3: 5, 4: 3}
 
 
 def valid_amount(value, minimum):

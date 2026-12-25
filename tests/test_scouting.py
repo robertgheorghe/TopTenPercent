@@ -153,7 +153,8 @@ class ScoutingTests(TestCase):
 
     def test_collection_uses_completed_weeks_and_keeps_schedule_identity(self):
         rows = self.season()
-        _, prices, snapshot = collect_scouting(lambda path, timeout: rows[path], 2026, {34})
+        _, prices, snapshot, additions = collect_scouting(lambda path, timeout: rows[path], 2026, {34})
+        self.assertEqual(additions, [])
         self.assertEqual(prices, {"34": 54})
         self.assertEqual(snapshot["recent"], [2, 3, 4, 5, 6, 7])
         self.assertEqual(snapshot["upcoming"], [9, 10, 11])

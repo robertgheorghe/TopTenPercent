@@ -49,7 +49,7 @@ def refresh_prices(request):
             return Response({"detail": "The active season changed. Reload the page."}, status=409)
         positions = {player["id"]: player["position"] for player in catalog.players}
         try:
-            checked_at, prices, scouting = collect_scouting(
+            checked_at, prices, scouting, additions = collect_scouting(
                 fetch_observation, catalog.season, set(positions), positions=positions,
                 previous=catalog.scouting.get("coverage"),
             )
@@ -67,9 +67,10 @@ def refresh_prices(request):
         if catalog.prices_checked_at is None or checked_at > catalog.prices_checked_at:
             PlayerCatalog.objects.filter(
                 pk=catalog.pk, prices_checked_at=catalog.prices_checked_at,
-            ).update(market_prices=prices, prices_checked_at=checked_at, scouting=scouting)
-        catalog.refresh_from_db(fields=["market_prices", "prices_checked_at", "scouting"])
-        return Response(market_price_payload(catalog))
+            ).update(players=catalog.players + additions, market_prices=prices,
+                     prices_checked_at=checked_at, scouting=scouting)
+        catalog.refresh_from_db(fields=["players", "market_prices", "prices_checked_at", "scouting"])
+        return Response({**market_price_payload(catalog), "players": catalog.players})
     finally:
         refresh_lock.release()
 

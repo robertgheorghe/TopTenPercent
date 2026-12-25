@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Activity, useEffect, useLayoutEffect, useRef, useState } from "react";
 import SquadPicker, { mobilePicker } from "./SquadPicker.jsx";
 import { amountError, toMillions, toTenths, valuation } from "./prices.js";
 import { clubCounts, currentPlayers, transferPreview } from "./scouting.js";
@@ -14,7 +14,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import Pitch, { slots } from "./Pitch.jsx";
 import { ShirtDefinitions } from "./Shirt.jsx";
 import PlayerDetails from "./PlayerDetails.jsx";
-import CurrentLineup from "./CurrentLineup.jsx";
+import CurrentLineup, { LineupReminder } from "./CurrentLineup.jsx";
 
 const workspaceTabKey = "toptenpercent.workspaceTab";
 const workspaceTabs = ["current-squad", "transfers", "values", "history"];
@@ -51,6 +51,7 @@ function SquadForm({ catalog, squad }) {
   const [confirmExcess, setConfirmExcess] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
+  const [checkLineup, setCheckLineup] = useState(false);
   const [error, setError] = useState("");
   const [active, setActive] = useState(null);
   const [tab, setTab] = useState(loadWorkspaceTab);
@@ -64,7 +65,7 @@ function SquadForm({ catalog, squad }) {
   const bankInput = useRef(null);
   const restoreBankFocus = useRef(false);
   const editingBank = bankEdit !== null;
-  const players = currentPlayers(catalog.players, marketPrices.teams);
+  const players = currentPlayers(marketPrices.players ?? catalog.players, marketPrices.teams);
   const playersById = new Map(players.map((player) => [String(player.id), player]));
   const chosen = new Set(draft.picks.filter((pick) => pick.player).map((pick) => pick.player));
   const activePick = active === null ? null : draft.picks[active];
@@ -189,6 +190,7 @@ function SquadForm({ catalog, squad }) {
       });
       setPreview(null);
       setSaved(data);
+      setCheckLineup(Boolean(move));
       setDraft(draftFrom(data));
       setDirty(false);
       setConfirmExcess(false);
@@ -259,6 +261,7 @@ function SquadForm({ catalog, squad }) {
 
   function navigate(nextTab) {
     if (nextTab === tab) return;
+    if (nextTab === "current-squad") setCheckLineup(false);
     if (tab === "transfers" && !priceEditorKey && !editingBank && !saving) {
       setPreview(null);
       setActive(null);
@@ -288,15 +291,18 @@ function SquadForm({ catalog, squad }) {
             {refreshError}
           </p>
         )}
-        <TabsContent value="current-squad">
-          <CurrentLineup
-            season={catalog.season}
-            revision={saved?.revision}
-            players={playersById}
-            onPlayer={setDetailId}
-            onTransfers={() => navigate("transfers")}
-            dirty={dirty}
-          />
+        <TabsContent value="current-squad" keepMounted>
+          <Activity mode={tab === "current-squad" ? "visible" : "hidden"}>
+            <CurrentLineup
+              key={saved?.revision}
+              season={catalog.season}
+              revision={saved?.revision}
+              players={playersById}
+              onPlayer={setDetailId}
+              onTransfers={() => navigate("transfers")}
+              dirty={dirty}
+            />
+          </Activity>
           {detailPlayer && (
             <PlayerDetails
               player={detailPlayer}
@@ -309,6 +315,14 @@ function SquadForm({ catalog, squad }) {
           )}
         </TabsContent>
         <TabsContent value="transfers" keepMounted>
+          {checkLineup && !dirty && (
+            <LineupReminder
+              key={saved.revision}
+              season={catalog.season}
+              revision={saved.revision}
+              onReview={() => navigate("current-squad")}
+            />
+          )}
           {excess.length > 0 && (
             <div className="squad-warning">
               <p role="status">

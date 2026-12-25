@@ -7,7 +7,7 @@ from itertools import batched
 from math import isfinite
 from time import monotonic
 
-from .identity import by_id, club_names
+from .identity import by_id, catalog_player, club_names
 from .scoring import CATEGORIES
 from .transfers import MAX_AMOUNT
 
@@ -42,8 +42,8 @@ def require_coverage(count, expected, label, *, fraction=0.95):
         raise IncompleteRefresh(f"Incomplete {label} from FPL ({count} of {expected}).")
 
 
-def schedule(fetch, events, clubs, previous):
-    fixtures = by_id(fetch("fixtures/", timeout=8)["payload"])
+def schedule(rows, events, clubs, previous):
+    fixtures = by_id(rows)
     by_week = {gw: {} for gw in events}
     pairs = {}
     for fixture_id, fixture in fixtures.items():
@@ -98,10 +98,15 @@ def collect_scouting(fetch, season, catalog_ids, *, previous=None, positions=Non
     elements = by_id(bootstrap["elements"])
     if not catalog_ids <= elements.keys() or not set(previous.get("elements", ())).issubset(elements):
         raise IncompleteRefresh("Missing players in the FPL catalog.")
+    new_ids = elements.keys() - catalog_ids
+    additions = [catalog_player(elements[pid], clubs) for pid in sorted(new_ids)]
+    imported_count = previous.get("imported_count", len(catalog_ids))
+    catalog_ids = set(elements)
     prices, teams = {}, {}
     for player_id in sorted(catalog_ids):
         element = elements[player_id]
-        if positions is not None and integer(element["element_type"]) != positions[player_id]:
+        if (positions is not None and player_id not in new_ids
+                and integer(element["element_type"]) != positions[player_id]):
             raise IncompleteRefresh("FPL player positions disagree with this catalog.")
         club = integer(element.get("team"), 1)
         if club not in clubs:
@@ -119,7 +124,7 @@ def collect_scouting(fetch, season, catalog_ids, *, previous=None, positions=Non
                     is not None for pid in catalog_ids)
         require_coverage(count, len(catalog_ids), field.replace("_", " "))
 
-    by_week, pairs = schedule(read, events, clubs, previous)
+    by_week, pairs = schedule(read("fixtures/")["payload"], events, clubs, previous)
     completed = [
         gw for gw in sorted(events)
         if events[gw].get("finished") is True and events[gw].get("data_checked") is True
@@ -148,7 +153,7 @@ def collect_scouting(fetch, season, catalog_ids, *, previous=None, positions=Non
                   and integer(rows[pid].get("stats", {}).get("total_points")) is not None}
         require_coverage(len(usable), len(catalog_ids), f"GW{gw} results", fraction=0.75)
         missing = catalog_ids - usable
-        if str(gw) in previous_live and missing.difference(previous_live[str(gw)]):
+        if str(gw) in previous_live and missing.difference(previous_live[str(gw)], new_ids):
             raise IncompleteRefresh(f"Previously available GW{gw} results are missing from FPL.")
         weeks = {
             pid: player_week(rows.get(pid), by_week[gw], elements[pid]["team"])
@@ -187,13 +192,14 @@ def collect_scouting(fetch, season, catalog_ids, *, previous=None, positions=Non
         raise TimeoutError
     return checked_at, prices, {
         "coverage": {
+            "imported_count": imported_count,
             "events": sorted(events), "clubs": sorted(clubs), "fixtures": pairs,
             "elements": sorted(elements), "live_missing": live_missing, "completed": completed,
         },
         "teams": teams, "stats": stats, "recent": recent, "upcoming": upcoming,
         "provisional": bool(set(played).difference(completed)),
         "players": comparisons,
-    }
+    }, additions
 
 
 def player_week(player, fixtures, club):

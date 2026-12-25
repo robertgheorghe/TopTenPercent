@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Activity, useEffect, useRef, useState } from "react";
 import { ArrowLeftRight, CalendarDays, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -354,12 +354,15 @@ function LineupEditor({ data, players, onPlayer, onSave, url, expired }) {
   );
 }
 
-function PickTeam({ url, revision, players, onPlayer, onTransfers, dirty }) {
+function useOpenLineup(url, revision) {
   const { data, setData, error, loading, refresh } = useGameweek(url, revision);
   const [expired, setExpired] = useState(false);
 
   useEffect(() => {
-    if (!data?.gameweek) return;
+    if (!data?.gameweek) {
+      setExpired(false);
+      return;
+    }
     const delay = Date.parse(data.gameweek.deadline) - Date.parse(data.server_time) + data.receivedAt - Date.now();
     setExpired(delay <= 0);
     const timer = setTimeout(() => {
@@ -368,6 +371,24 @@ function PickTeam({ url, revision, players, onPlayer, onTransfers, dirty }) {
     }, Math.min(Math.max(delay, 0), 2_147_000_000));
     return () => clearTimeout(timer);
   }, [data]);
+
+  return { data, setData, error, loading, refresh, expired };
+}
+
+export function LineupReminder({ season, revision, onReview }) {
+  const { data, error, expired } = useOpenLineup(`/api/squad/lineup/${season}/`, revision);
+  if (expired || (!error && (!data?.squad_changed || data.squad_revision !== revision))) return null;
+  return (
+    <div className="squad-warning" role="status">
+      {error ? "Couldn’t check your lineup after the transfer."
+        : `Review and save your Gameweek ${data.gameweek.id} lineup again before the deadline.`}{" "}
+      <Button variant="outline" onClick={onReview}>Open Pick Team</Button>
+    </div>
+  );
+}
+
+function PickTeam({ url, revision, players, onPlayer, onTransfers, dirty }) {
+  const { data, setData, error, loading, refresh, expired } = useOpenLineup(url, revision);
 
   return (
     <>
@@ -387,12 +408,14 @@ function PickTeam({ url, revision, players, onPlayer, onTransfers, dirty }) {
       {data?.gameweek && (!data.lineup || dirty) && (
         <p>Save your squad in Transfers before editing the lineup. <Button variant="outline" onClick={onTransfers}>Open Transfers</Button></p>
       )}
-      {data?.lineup && !dirty && (
-        <LineupEditor
-          key={`${data.gameweek.id}-${data.squad_revision}-${data.revision}`}
-          data={data} players={players} onPlayer={onPlayer} url={url} expired={expired || loading}
-          onSave={(saved) => setData({ ...data, ...saved, saved: true, squad_changed: false })}
-        />
+      {data?.lineup && (
+        <Activity mode={dirty ? "hidden" : "visible"}>
+          <LineupEditor
+            key={`${data.gameweek.id}-${data.squad_revision}-${data.revision}`}
+            data={data} players={players} onPlayer={onPlayer} url={url} expired={expired || loading}
+            onSave={(saved) => setData({ ...data, ...saved, saved: true, squad_changed: false })}
+          />
+        </Activity>
       )}
     </>
   );
