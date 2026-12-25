@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import Segment from "./Segment.jsx";
 import Shirt from "./Shirt.jsx";
+import { DifficultyKey, FixtureDifficulty } from "./FixtureDifficulty.jsx";
 import { chartScale, weekLabel, pointDifference } from "./comparison.js";
 import "./comparison.css";
 import { priceLabel } from "./prices.js";
@@ -53,7 +54,8 @@ function fixtureList(fixtures) {
     <>
       {fixtures.map((fixture) => (
         <span className="squad-comparison-fixture" key={fixture.id}>
-          {fixture.opponent} ({fixture.home ? "H" : "A"})
+          {fixture.opponent} ({fixture.home ? "H" : "A"}){" "}
+          <FixtureDifficulty value={fixture.difficulty} />
           {fixture.provisional && <small>Provisional kickoff</small>}
         </span>
       ))}
@@ -319,6 +321,7 @@ export default function PlayerComparison({
               </TableBody>
             </Table>
             {!data.upcoming.length && <p>No upcoming gameweeks.</p>}
+            {data.players.some((player) => player.upcoming.some((matches) => matches?.length)) && <DifficultyKey />}
             {players.some((player) => stats[player.id]?.unreconciled) && (
               <p>Unverified averages are unavailable.</p>
             )}

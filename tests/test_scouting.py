@@ -2,7 +2,7 @@ from copy import deepcopy
 from unittest import TestCase
 
 from fpl.player_details import player_matches
-from fpl.scouting import IncompleteRefresh, collect_scouting, compare_player, player_week, season_stats
+from fpl.scouting import IncompleteRefresh, collect_scouting, compare_player, opponents, player_week, season_stats
 
 
 def fixture(identifier, gw, *, home=1, away=2, day=None, finished=True):
@@ -130,8 +130,10 @@ class ScoutingTests(TestCase):
                 *(fixture(i, i, home=home, away=away) for i, (home, away) in enumerate(
                     [(1, 2), (3, 1), (1, 4), (4, 1), (1, 5), (5, 1), (1, 6), (6, 1)], 1
                 )),
-                fixture(90, 9, home=2, away=1, finished=False),
-                {**fixture(91, 9, away=3, finished=False), "provisional_start_time": True},
+                {**fixture(90, 9, home=2, away=1, finished=False),
+                 "team_h_difficulty": 2, "team_a_difficulty": 5},
+                {**fixture(91, 9, away=3, finished=False), "provisional_start_time": True,
+                 "team_h_difficulty": 1, "team_a_difficulty": 4},
                 fixture(100, 10, home=2, away=3, finished=False),
 
             ]},
@@ -164,8 +166,8 @@ class ScoutingTests(TestCase):
         self.assertEqual(comparison["breakdown"]["minutes"], 3)
         self.assertEqual(comparison["recent"][0]["matches"][0]["id"], 5)
         double, blank, unscheduled = comparison["upcoming"]
-        self.assertEqual([(f["id"], f["opponent"], f["home"]) for f in double],
-                         [(90, "CHE", False), (91, "LIV", True)])
+        self.assertEqual([(f["id"], f["opponent"], f["home"], f["difficulty"]) for f in double],
+                         [(90, "CHE", False, 5), (91, "LIV", True, 1)])
         self.assertTrue(double[1]["provisional"])
         self.assertEqual((blank, unscheduled), ([], []))
         missing = compare_player(snapshot, 99, snapshot["recent"])
@@ -173,6 +175,18 @@ class ScoutingTests(TestCase):
         self.assertIsNone(missing["breakdown"])
         self.assertEqual(missing["upcoming"], [None, None, None])
         self.assertEqual((comparison["appearances"], comparison["minutes"]), (3, 90))
+
+    def test_missing_or_invalid_difficulty_keeps_fixture_and_other_side_rating(self):
+        clubs = {1: "ARS", 2: "CHE"}
+        match = {**fixture(1, 9, finished=False), "team_a_difficulty": 3}
+        for value in (None, 0, 6, True, 2.5, "2"):
+            with self.subTest(value=value):
+                if value is not None:
+                    match["team_h_difficulty"] = value
+                home, = opponents({1: match}, 1, clubs)
+                away, = opponents({1: match}, 2, clubs)
+                self.assertEqual((home["opponent"], home["difficulty"]), ("CHE", None))
+                self.assertEqual(away["difficulty"], 3)
 
     def test_coverage_regressions_and_unavailable_individual_price(self):
         rows = self.season()

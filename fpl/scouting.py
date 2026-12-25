@@ -310,8 +310,10 @@ def opponents(fixtures, club, clubs):
         home = fixture["team_h"] == club
         if not home and fixture["team_a"] != club:
             continue
+        difficulty = integer(fixture.get("team_h_difficulty" if home else "team_a_difficulty"), 1)
         matches.append({
             "id": fixture_id, "opponent": clubs[fixture["team_a"] if home else fixture["team_h"]],
+            "difficulty": difficulty if difficulty is not None and difficulty <= 5 else None,
             "home": home, "kickoff": fixture.get("kickoff_time"),
             "provisional": fixture.get("provisional_start_time") is True or not fixture.get("kickoff_time"),
         })

@@ -7,6 +7,7 @@ import { clubName } from "./clubs.js";
 import { priceLabel } from "./prices.js";
 import { sameRevision } from "./scouting.js";
 import Shirt from "./Shirt.jsx";
+import { DifficultyKey, FixtureDifficulty } from "./FixtureDifficulty.jsx";
 import "./player-details.css";
 
 const positions = ["Goalkeeper", "Defender", "Midfielder", "Forward"];
@@ -30,7 +31,7 @@ function FixtureStrip({ weeks }) {
                 <span>GW{gw}</span>{" "}
                 <abbr title={clubName(match.opponent)} aria-label={clubName(match.opponent)}>{match.opponent}</abbr>
               </div>
-              <small>{match.home ? "Home" : "Away"}</small>
+              <small>{match.home ? "Home" : "Away"} <FixtureDifficulty value={match.difficulty} /></small>
               {match.provisional && <small>Provisional</small>}
             </li>
           )) : (
@@ -41,6 +42,7 @@ function FixtureStrip({ weeks }) {
           ))}
         </ul>
       )}
+      {weeks.some((week) => week.matches?.length) && <DifficultyKey />}
     </section>
   );
 }

@@ -47,6 +47,7 @@ def official_refresh(observation):
                 "started": True, "finished": True, "kickoff_time": "2026-08-21T19:00:00Z",
             }, *[
                 {"id": 100 + home * 10 + away, "event": 2, "team_h": home, "team_a": away,
+                 "team_h_difficulty": 2, "team_a_difficulty": 4,
                  "started": False, "finished": False}
                 for home in range(1, 7) for away in range(1, 7)
                 if home != away and (home, away) != (1, 2)
@@ -331,7 +332,10 @@ class SquadSetupTests(APITestCase):
         self.assertTrue(fallback["history_unavailable"])
         self.assertEqual(fallback["recent"][0]["points"], 6)
         self.assertNotIn("opponent", fallback["recent"][0])
-        self.assertTrue(fallback["upcoming"][0]["matches"])
+        matches = fallback["upcoming"][0]["matches"]
+        self.assertEqual({f["difficulty"] for f in matches}, {2, 4})
+        comparison = self.client.get(f"{self.url}comparison/2026/1/2/").json()
+        self.assertEqual(comparison["players"][0]["upcoming"][0], matches)
 
         fetch.reset_mock()
         fetch.side_effect = None
