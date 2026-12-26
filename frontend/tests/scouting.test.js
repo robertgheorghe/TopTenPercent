@@ -2,7 +2,10 @@ import { correctPick, playerValues, sortedValues, squadValue, squadValues } from
 import { chartScale, pointDifference, weekLabel } from "../src/comparison.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { availabilityInfo, emptyReason, candidates, clubRestriction, currentPlayers, lineupMissingPlayer, shortlist, reviewAmounts, transferPreview, sameRevision } from "../src/scouting.js";
+import {
+  availabilityInfo, emptyReason, candidates, clubRestriction, currentPlayers, lineupMissingPlayer,
+  shortlist, shortlistWindow, reviewAmounts, transferPreview, sameRevision,
+} from "../src/scouting.js";
 import { amountError, toMillions, toTenths, valuation } from "../src/prices.js";
 
 const players = currentPlayers(["ARS", "ARS", "ARS", "EVE", "ARS", "FUL", "MCI", "BOU", "LIV"]
@@ -25,6 +28,25 @@ const search = options => ids(shortlist(pool, market, {
   query: "", affordableOnly: false, budget: 56,
   stat: "total_points", sort: { column: "stat", ascending: false }, ...options,
 }));
+
+test("shortlist keeps the first player separate and covers every page and its keyboard neighbours", () => {
+  const count = 298;
+  assert.ok(shortlistWindow(count, null).after < 25);
+  for (let start = 0; start <= count - 10; start++) {
+    const end = start + 10;
+    const { first, after } = shortlistWindow(count, { start, end });
+    assert.ok(first >= 1 && first <= Math.max(1, start - 1));
+    assert.ok(after <= count && after >= Math.min(count, end + 1));
+    assert.ok(after - first < 25);
+  }
+});
+
+test("shortlist handles empty, single and filtered results after a deep scroll", () => {
+  const page = { start: 215, end: 225 };
+  assert.deepEqual(shortlistWindow(0, page), { first: 0, after: 0 });
+  assert.deepEqual(shortlistWindow(1, page), { first: 1, after: 1 });
+  assert.deepEqual(shortlistWindow(8, page), { first: 1, after: 8 });
+});
 
 test("availability preserves unknowns, explicit zero and advisory warnings", () => {
   assert.deepEqual(availabilityInfo(), { status: "Availability unknown", label: "Availability unknown", tone: null, warning: "" });

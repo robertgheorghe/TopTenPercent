@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 import Shirt from "./Shirt.jsx";
 import { priceLabel } from "./prices.js";
-import { availabilityInfo } from "./scouting.js";
+import { availabilityInfo, shortlistWindow } from "./scouting.js";
 
 export const columns = {
   price: ["Price", "Current price"],
@@ -44,26 +44,27 @@ function usePage(list, count, scroll, visible) {
   useLayoutEffect(() => {
     const box = list.current;
     if (!visible || !count || !box) return;
-    const firstRow = box.querySelector(".option");
+    let height, room;
     function update() {
-      if (!box.clientHeight) return;
-      const height = firstRow.getBoundingClientRect().height;
-      const room = box.clientHeight - firstRow.offsetTop;
       if (!height || room <= 0) return;
       const start = Math.ceil((box.scrollTop - 1) / height);
       const end = Math.min(count, Math.floor((box.scrollTop + room + 1) / height));
-      setPage({
-        start,
-        end,
-        before: box.scrollTop > 1,
-        more: box.scrollHeight - box.clientHeight > box.scrollTop + 1,
-      });
+      const before = box.scrollTop > 1;
+      const more = box.scrollHeight - box.clientHeight > box.scrollTop + 1;
+      setPage(previous =>
+        previous?.start === start && previous.end === end && previous.before === before && previous.more === more
+          ? previous
+          : { start, end, before, more },
+      );
     }
     function fit() {
       if (!box.clientHeight) return;
-      const room = box.clientHeight - firstRow.offsetTop;
+      const firstRow = box.querySelector(".option");
+      room = box.clientHeight - firstRow.offsetTop;
       const rows = Math.max(1, Math.min(Math.floor(room / 48), Math.round(room / 52)));
-      box.style.setProperty("--row", Math.max(48, Math.floor((room / rows) * 10) / 10) + "px");
+      // Use exact fractions of a pixel so hundreds of skipped rows don't accumulate rounding errors.
+      box.style.setProperty("--row", Math.max(48, Math.floor((room / rows) * 16) / 16) + "px");
+      height = firstRow.getBoundingClientRect().height;
       box.scrollTop = scroll.current;
       update();
     }
@@ -105,10 +106,12 @@ export default function ScoutTable({
   const keys = current ? Object.keys(columns) : ["price"];
   const sorted = sort.column === "price" ? "price" : stat;
   const page = usePage(list, results.length, scroll, visible);
+  const { first, after } = shortlistWindow(results.length, page);
+  const headerRows = current ? 2 : 1;
 
   function shift(forward) {
     const index = forward ? Math.min(results.length - 1, page.end) : Math.max(0, page.start - 1);
-    const row = list.current.querySelectorAll(".option")[index];
+    const row = list.current.querySelector(`[aria-rowindex="${headerRows + index + 1}"]`);
     list.current.scrollTop = forward
       ? row.offsetTop - list.current.querySelector(".option").offsetTop
       : row.offsetTop + row.offsetHeight - list.current.clientHeight;
@@ -132,6 +135,7 @@ export default function ScoutTable({
     return (
       <TableRow
         key={player.id}
+        aria-rowindex={headerRows + index + 1}
         className={fixed ? "baseline" : "option"}
         onClick={fixed ? undefined : () => onOpen(player)}
       >
@@ -214,11 +218,12 @@ export default function ScoutTable({
     <div className="results">
       <Table
         containerRef={list}
+        aria-rowcount={headerRows + results.length}
         className={onInfo ? "has-player-info" : undefined}
         aria-label={current ? "Your player and replacement candidates" : "Available players"}
       >
         <TableHeader>
-          <TableRow>
+          <TableRow aria-rowindex={1}>
             <TableHead scope="col">
               Player{" "}
               <span aria-live="polite" className="count">
@@ -249,7 +254,14 @@ export default function ScoutTable({
         </TableHeader>
         <TableBody>
           {current && renderRow(current, -1)}
-          {results.map(renderRow)}
+          {results.length > 0 && renderRow(results[0], 0)}
+          {first > 1 && (
+            <tr aria-hidden="true" style={{ height: `calc(var(--row) * ${first - 1})` }} />
+          )}
+          {results.slice(first, after).map((player, i) => renderRow(player, first + i))}
+          {after < results.length && (
+            <tr aria-hidden="true" style={{ height: `calc(var(--row) * ${results.length - after})` }} />
+          )}
         </TableBody>
       </Table>
       {!results.length && children}

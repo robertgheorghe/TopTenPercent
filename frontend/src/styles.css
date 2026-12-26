@@ -347,6 +347,7 @@ footer svg {
   min-height: 0;
   flex: 1;
   overflow: auto;
+  overflow-anchor: none;
   scroll-padding-top: calc(var(--header) + var(--pin) + 3px);
   scrollbar-width: thin;
   scrollbar-color: #acbacd transparent;

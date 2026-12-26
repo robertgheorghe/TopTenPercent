@@ -92,6 +92,17 @@ export function shortlist(players, { prices, stats }, { query, affordableOnly, b
   });
 }
 
+// Row zero stays mounted as the keyboard target from search. Buffer both
+// sides of the visible page so arrow keys and the pager can focus neighbours.
+export function shortlistWindow(count, page) {
+  const buffer = 6;
+  const { start, end } = page && page.start < count ? page : { start: 0, end: 12 };
+  return {
+    first: Math.min(count, Math.max(1, start - buffer)),
+    after: Math.min(count, end + buffer),
+  };
+}
+
 export function emptyReason(players, pool, position, query, prices, budget) {
   const term = searchText(query.trim());
   const eligible = pool.filter(player => matches(player, term));
