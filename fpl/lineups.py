@@ -94,10 +94,13 @@ def gameweek_results(identifiers, fixtures, bootstrap, live):
         for fid in sorted(scheduled | explanations.keys(), key=lambda fid: (fixtures[fid].get("kickoff_time") or "", fid)):
             fixture = fixtures[fid]
             started = fixture.get("started") is True or fixture.get("finished") is True
+            home, away = fixture["team_h"], fixture["team_a"]
             matches.append({
-                "id": fid, "home": clubs[fixture["team_h"]], "away": clubs[fixture["team_a"]],
+                "id": fid, "home": clubs[home], "away": clubs[away],
+                "opponent": clubs[away] if club == home else clubs[home] if club == away else None,
                 "points": match_points(explanations.get(fid)) if started else None,
                 "started": started, "finished": fixture.get("finished") is True,
+                "finished_provisional": fixture.get("finished_provisional") is True,
             })
         scores = [match["points"] for match in matches if match["started"]]
         results[player] = {

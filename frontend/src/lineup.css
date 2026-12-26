@@ -62,6 +62,41 @@
 .lineup-plate :is(strong, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lineup-plate strong { font-size: 13px; font-weight: 730; }
 .lineup-plate small { font-size: 12px; }
+.lineup-plate[data-match] { padding: 0; overflow: hidden; }
+.lineup-plate[data-match] strong { padding: 4px 3px; }
+.lineup-plate[data-match] small {
+  padding: 3px 1px;
+  font-weight: 800;
+  line-height: 1.4;
+  letter-spacing: .005em;
+  font-variant-numeric: tabular-nums;
+  color: white;
+  background: #452095;
+}
+.lineup-plate[data-match="upcoming"] small, .lineup-plate[data-match] small + small {
+  color: #402401;
+  background: #ffca38;
+  font-weight: 700;
+}
+.lineup-plate[data-match="live"] small:first-of-type {
+  color: #003726;
+  background: #13f692;
+}
+@media (min-width: 400px) {
+  .lineup-plate[data-match="live"] small:first-of-type::before {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 5px;
+    vertical-align: 2px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+}
+@media (min-width: 400px) and (max-width: 560px) {
+  .lineup-plate[data-match] :is(strong, small) { font-size: 11.5px; }
+}
 .lineup-details-button:hover .lineup-plate, .lineup-tile[data-selected] .lineup-plate { background: var(--tint); }
 .lineup-tile[data-selected] .lineup-plate { outline: 2px solid var(--color-ring); }
 .lineup-board[data-editable] .lineup-player { user-select: none; }

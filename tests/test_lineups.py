@@ -77,6 +77,21 @@ class LineupTests(TestCase):
         results[2] = result(None, None, None)
         self.assertFalse(lineup_points(LINEUP, POSITIONS, results, True)["settled"])
 
+    def test_points_opponents_and_provisional_full_time_without_finalising(self):
+        bootstrap = {
+            "teams": [{"id": 1, "short_name": "ARS"}, {"id": 2, "short_name": "CHE"}],
+            "elements": [{"id": 4, "team": 1}, {"id": 5, "team": 2}],
+        }
+        fixture = {"team_h": 1, "team_a": 2, "started": False, "finished": False}
+        results = gameweek_results([4, 5], {8: fixture}, bootstrap, {"elements": []})
+        self.assertEqual(results[4]["matches"][0]["opponent"], "CHE")
+        self.assertEqual(results[5]["matches"][0]["opponent"], "ARS")
+        self.assertIsNone(results[5]["points"])
+        fixture.update(started=True, finished_provisional=True)
+        match = gameweek_results([4], {8: fixture}, bootstrap, {"elements": []})[4]["matches"][0]
+        self.assertTrue(match["finished_provisional"])
+        self.assertFalse(match["finished"])
+
     def test_official_fixture_scores_preserve_double_blank_and_missing(self):
         fixtures = {
             21: {"team_h": 1, "team_a": 2, "started": True, "finished": True, "kickoff_time": "2026-08-20"},
@@ -105,5 +120,6 @@ class LineupTests(TestCase):
         live["elements"][0]["explain"] = [
             {"fixture": 23, "stats": [{"identifier": "minutes", "points": 2}]},
         ]
-        self.assertEqual([match["id"] for match in gameweek_results([1], fixtures, bootstrap, live)[1]["matches"]],
-                         [23])
+        old = gameweek_results([1], fixtures, bootstrap, live)[1]["matches"]
+        self.assertEqual([match["id"] for match in old], [23])
+        self.assertIsNone(old[0]["opponent"])

@@ -8,6 +8,39 @@ import {
 } from "../src/scouting.js";
 import { amountError, toMillions, toTenths, valuation } from "../src/prices.js";
 import { actualPlan, historyBatches, planBalance, projectPlan, restorePlan, transferImpact } from "../src/plan.js";
+import { pointsLabel } from "../src/points.js";
+
+test("Points uses match status independently of minutes and doubles only known scores", () => {
+  const match = { opponent: "ARS", started: false, finished: false };
+  const result = { matches: [match], points: 0, participated: false };
+  assert.equal(pointsLabel(result).text, "vs ARS");
+  match.started = true;
+  assert.equal(pointsLabel(result).text, "LIVE · 0");
+  assert.equal(pointsLabel({ ...result, points: null }, true).text, "LIVE · —");
+  match.finished_provisional = true;
+  assert.equal(pointsLabel(result).text, "FT · DNP");
+  assert.equal(pointsLabel({ ...result, participated: true }).text, "FT · 0");
+  assert.equal(pointsLabel({ ...result, participated: true, points: 3 }, true).text, "FT · 6");
+  assert.equal(pointsLabel({ matches: [], blank: true }).text, "Blank");
+  assert.equal(pointsLabel({ matches: [], points: null }).text, "No data");
+});
+
+test("Points keeps the next opponent and the gameweek total in a double", () => {
+  const first = { opponent: "CHE", started: false };
+  const second = { opponent: "EVE", started: false };
+  const result = { matches: [first, second], participated: true, points: 3 };
+  assert.deepEqual(pointsLabel(result), { state: "upcoming", text: "vs CHE", next: "vs EVE" });
+  first.started = true;
+  assert.equal(pointsLabel(result).text, "LIVE · 3");
+  first.finished = true;
+  assert.equal(pointsLabel(result).text, "FT · 3");
+  assert.equal(pointsLabel(result).next, "vs EVE");
+  second.started = true;
+  assert.equal(pointsLabel(result).text, "LIVE · 3");
+  assert.equal(pointsLabel(result).next, undefined);
+  second.finished = true;
+  assert.equal(pointsLabel(result, true).text, "FT · 6");
+});
 
 const players = currentPlayers(["ARS", "ARS", "ARS", "EVE", "ARS", "FUL", "MCI", "BOU", "LIV"]
   .map((club, index) => ({

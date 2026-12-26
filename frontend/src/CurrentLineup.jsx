@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { requestJSON } from "./api.js";
 import { PitchMarkings } from "./Pitch.jsx";
 import { availabilityInfo, lineupMissingPlayer } from "./scouting.js";
+import { matchState, opponentLabel, pointsLabel } from "./points.js";
 import Shirt from "./Shirt.jsx";
 import "./lineup.css";
 
@@ -170,9 +171,9 @@ function LineupPitch({ lineup, players, onPlayer, subtitle, availability, select
     const player = players.get(String(id));
     const benchLabel = benchLabels[benchIndex];
     const role = id === captain ? "Captain" : id === vice ? "Vice-captain" : "";
-    const value = subtitle(id);
+    const { text, state, next, description } = subtitle(id);
     const { warning, tone } = availabilityInfo(availability?.[id]);
-    const accessibleValue = value === "DNP" ? "Did not play" : value;
+    const accessibleValue = [description ?? text, next].filter(Boolean).join(", ");
     return (
       <div
         className="lineup-tile"
@@ -194,9 +195,10 @@ function LineupPitch({ lineup, players, onPlayer, subtitle, availability, select
           >
             <Shirt player={player} warningTone={tone} />
             {role && <span className="lineup-role" aria-hidden="true">{id === captain ? "C" : "V"}</span>}
-            <span className="lineup-plate">
+            <span className="lineup-plate" data-match={state}>
               <strong title={player.full_name}>{player.name}</strong>
-              <small title={accessibleValue}>{value}</small>
+              <small title={accessibleValue}>{text}</small>
+              {next && <small>{next}</small>}
             </span>
           </button>
           {onSwap && (
@@ -336,7 +338,7 @@ function LineupEditor({ data, players, onPlayer, onSave, url, expired }) {
         onSwap={saving || expired ? null : choose} onDrop={saving || expired ? null : exchange}
         captain={lineup.captain} vice={lineup.vice}
         availability={data.availability}
-        subtitle={(id) => fixtureLabel(data.fixtures[id])}
+        subtitle={(id) => ({ text: fixtureLabel(data.fixtures[id]) })}
       />
       <div className="lineup-controls">
         {[["captain", "Captain"], ["vice", "Vice-captain"]].map(([role, label]) => (
@@ -429,12 +431,10 @@ function PickTeam({ url, revision, players, onPlayer, onTransfers, dirty }) {
   );
 }
 
-function pointLabel(result, status, doubled) {
-  if (result.blank) return "Blank";
-  if (status === "awaiting" || (!result.participated && result.matches.some((match) => !match.finished))) return "Pending";
-  if (result.points == null) return "No data";
-  if (status === "final" && result.participated === false) return "DNP";
-  return `${result.points * (doubled ? 2 : 1)} pts`;
+function fixturePoints(match) {
+  const state = matchState(match);
+  if (state === "upcoming") return opponentLabel(match);
+  return `${match.home} v ${match.away} · ${state === "live" ? "LIVE" : "FT"} · ${match.points ?? "—"}`;
 }
 
 function GameweekPoints({ url, players, onPlayer }) {
@@ -443,8 +443,11 @@ function GameweekPoints({ url, players, onPlayer }) {
     return <p role="alert">New players are available. Reload the page to see your points.</p>;
   }
   const score = data?.score;
+  const live = data?.results && Object.values(data.results).some(result =>
+    result.matches.some(match => matchState(match) === "live"));
   const status = data?.status === "awaiting" ? "Awaiting kickoff"
-    : data?.status === "provisional" ? "Live, provisional" : score?.settled ? "Final" : "Incomplete results";
+    : data?.status === "provisional" ? (live ? "Live, provisional" : "Provisional")
+    : score?.settled ? "Final" : "Incomplete results";
   const doubles = data?.results && Object.entries(data.results).filter(([, result]) => result.matches.length > 1);
 
   return (
@@ -469,7 +472,7 @@ function GameweekPoints({ url, players, onPlayer }) {
           <LineupPitch
             lineup={score} players={players} onPlayer={onPlayer} captain={score.captain ?? data.lineup.captain}
             vice={data.lineup.vice}
-            subtitle={(id) => pointLabel(data.results[id], data.status, score.captain === id)}
+            subtitle={(id) => pointsLabel(data.results[id], score.captain === id)}
           />
           {score.substitutions.length > 0 && (
             <ul className="lineup-notes" aria-label="Automatic substitutions">
@@ -488,7 +491,7 @@ function GameweekPoints({ url, players, onPlayer }) {
                 <li key={id}>
                   <b>{players.get(id).name}</b>
                   {result.matches.map((match) => (
-                    <span key={match.id}>{match.home} v {match.away}: {match.points ?? (match.started ? "Unavailable" : "Pending")}</span>
+                    <span key={match.id}>{fixturePoints(match)}</span>
                   ))}
                 </li>
               ))}</ul>
