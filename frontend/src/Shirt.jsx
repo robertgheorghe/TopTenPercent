@@ -1,3 +1,4 @@
+import { TriangleAlert } from "lucide-react";
 import { clubs } from "./clubs.js";
 
 const cut =
@@ -30,7 +31,7 @@ export function ShirtDefinitions() {
   );
 }
 
-export default function Shirt({ player }) {
+export default function Shirt({ player, warningTone }) {
   const [, color, accent, sleeve, stripes] = clubs[player.club] ?? ["", "94a3b8", "f1f5f9"];
   const keeper = player.position === 1;
   const base = keeper
@@ -66,6 +67,7 @@ export default function Shirt({ player }) {
         </g>
         <path d={cut} stroke="#0b2137" strokeOpacity=".19" fill="none" />
       </svg>
+      {warningTone && <TriangleAlert className="shirt-warning" data-availability={warningTone} aria-hidden="true" />}
     </span>
   );
 }

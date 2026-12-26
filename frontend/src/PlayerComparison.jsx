@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-import { ArrowLeft, ArrowRight, X, List } from "lucide-react";
+import { ArrowLeft, ArrowRight, X, List, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import Segment from "./Segment.jsx";
@@ -9,7 +9,7 @@ import { FixtureDifficulty } from "./FixtureDifficulty.jsx";
 import { chartScale, weekLabel, pointDifference } from "./comparison.js";
 import "./comparison.css";
 import { priceLabel } from "./prices.js";
-import { sameRevision } from "./scouting.js";
+import { availabilityInfo, sameRevision } from "./scouting.js";
 import useSnapshot from "./useSnapshot.js";
 
 const awardLabels = {
@@ -304,6 +304,16 @@ export default function PlayerComparison({
                   "price",
                   "Current price",
                   players.map((player) => priceLabel(prices[player.id])),
+                )}
+                {row(
+                  "availability",
+                  "Availability",
+                  players.map((player) => {
+                    const { tone, label } = availabilityInfo(stats[player.id]?.availability);
+                    return tone ? (
+                      <span data-availability={tone}><TriangleAlert aria-hidden="true" />{label}</span>
+                    ) : label;
+                  }),
                 )}
                 {row(
                   "clubs",

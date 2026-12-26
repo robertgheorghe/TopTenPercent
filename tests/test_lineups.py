@@ -1,7 +1,7 @@
 from datetime import datetime
 from unittest import TestCase
 
-from fpl.lineups import default_lineup, gameweek_results, gameweek_window, lineup_points, validate_lineup
+from fpl.lineups import default_lineup, gameweek_results, gameweek_window, lineup_points, pick_context, validate_lineup
 
 
 OWNED = list(range(1, 16))
@@ -14,6 +14,18 @@ def result(points=3, minutes=90, participated=True):
 
 
 class LineupTests(TestCase):
+    def test_availability_is_independent_of_blanks_and_missing_players(self):
+        bootstrap = {
+            "teams": [{"id": 1, "short_name": "ARS"}],
+            "elements": [{"id": 4, "team": 1, "status": "a"}, {"id": 9, "team": 1, "status": "s"}],
+        }
+        data = pick_context([9, 3], {}, bootstrap)
+        self.assertEqual(data["fixtures"], {9: [], 3: None})
+        self.assertEqual(data["availability"], {
+            9: {"status": "s", "chance": None, "news": ""},
+            3: {"status": None, "chance": None, "news": ""},
+        })
+
     def test_deadline_rolls_over_at_the_exact_official_instant(self):
         events = {
             17: {"id": 17, "deadline_time": "2026-12-26T11:00:00Z"},

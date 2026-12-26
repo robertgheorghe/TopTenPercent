@@ -108,7 +108,10 @@ class SquadSetupTests(APITestCase):
         payloads = {"bootstrap-static/": bootstrap, "event/1/live/": live, "fixtures/": fixtures}
         official.side_effect = lambda season, path, ttl: payloads[path]
         url = f"{self.url}lineup/2026/"
+        bootstrap["elements"][12].update(status="i", chance_of_playing_next_round=0, news="Knee injury")
         initial = self.client.get(url).json()
+        self.assertEqual(initial["availability"]["13"], {"status": "i", "chance": 0, "news": "Knee injury"})
+        self.assertNotIn("16", initial["availability"])
         self.assertEqual(initial["gameweek"]["id"], 1)
         self.assertIsNone(self.client.get(url + "points/").json()["lineup"])
         save_data = {**initial["lineup"], "captain": 13, "vice": 8, "gameweek": 1,
@@ -116,6 +119,10 @@ class SquadSetupTests(APITestCase):
         self.assertEqual(self.client.put(url, {**save_data, "vice": 13}, format="json").status_code, 400)
         saved = self.client.put(url, save_data, format="json")
         self.assertEqual(saved.status_code, 200, saved.json())
+        bootstrap["elements"][12].update(status="a", chance_of_playing_next_round=None, news="")
+        refreshed = self.client.get(url).json()
+        self.assertEqual(refreshed["availability"]["13"], {"status": "a", "chance": None, "news": ""})
+        self.assertEqual(refreshed["lineup"]["captain"], 13)
         self.assertEqual(self.client.put(url, save_data, format="json").status_code, 409)
 
         now.return_value = after
@@ -226,7 +233,8 @@ class SquadSetupTests(APITestCase):
         })
         observation = snapshot["observations"]["bootstrap-static/"]
         elements = observation["payload"]["elements"]
-        elements[0].update(now_cost=54, selected_by_percent="12.7")
+        elements[0].update(now_cost=54, selected_by_percent="12.7", status="d",
+                           news="Fitness test", chance_of_playing_next_round=75)
         elements[1]["now_cost"] = None
         fetch.side_effect = official_refresh(observation)
         url = f"{self.url}prices/"
@@ -243,6 +251,7 @@ class SquadSetupTests(APITestCase):
         self.assertEqual(last_success["stats"]["1"], {
             "total_points": 6, "points_per_game": 6, "form": 6, "ownership": 12.7,
             "appearances": 1, "unreconciled": False,
+            "availability": {"status": "d", "news": "Fitness test", "chance": 75},
         })
 
         # A concurrent request that fetched earlier cannot overwrite this observation.

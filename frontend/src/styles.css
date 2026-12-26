@@ -248,6 +248,7 @@ footer svg {
   letter-spacing: -0.017em;
 }
 .shirt {
+  position: relative;
   display: block;
   flex-shrink: 0;
   width: 34px;
@@ -256,6 +257,36 @@ footer svg {
   width: 100%;
   display: block;
   filter: drop-shadow(0 1px 1px #13223d22);
+}
+.shirt .shirt-warning {
+  position: absolute;
+  /* Keep taps on the warning inside Details when the swap target overlaps it. */
+  z-index: 1;
+  left: -2px;
+  bottom: 1px;
+  width: 20px;
+  height: 20px;
+}
+[data-availability="red"] { --triangle: #ef3038; color: #b51b25; }
+[data-availability="dark-orange"] { --triangle: #df570b; color: #9b3806; }
+[data-availability="orange"] { --triangle: #ff991f; color: #904400; }
+[data-availability="yellow"] { --triangle: #ffdb32; color: #725700; }
+[data-availability="grey"] { --triangle: #adb5c0; color: #505967; }
+[data-availability] {
+  font-weight: 690;
+}
+.shirt-warning,
+[data-availability] svg {
+  fill: var(--triangle);
+  stroke: #201b19;
+}
+[data-availability] svg,
+.results .scout-warning svg:not(.kit) {
+  display: inline-block;
+  vertical-align: -2px;
+  margin-right: 3px;
+  width: 1.05em;
+  height: 1.05em;
 }
 .bio .shirt {
   width: 49px;
@@ -433,6 +464,18 @@ thead th {
   font-size: 12px;
   letter-spacing: 0.015em;
   font-weight: 710;
+}
+.scout-warning {
+  display: block;
+  text-align: left;
+  font-size: 11px;
+  line-height: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.person:has(+ .scout-warning) {
+  line-height: 1.17;
 }
 .results td[data-sort="true"] {
   font-weight: 735;

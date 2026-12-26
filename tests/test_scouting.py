@@ -2,7 +2,7 @@ from copy import deepcopy
 from unittest import TestCase
 
 from fpl.player_details import player_matches
-from fpl.scouting import IncompleteRefresh, collect_scouting, compare_player, opponents, player_week, season_stats
+from fpl.scouting import IncompleteRefresh, availability, collect_scouting, compare_player, opponents, player_week, season_stats
 
 
 def fixture(identifier, gw, *, home=1, away=2, day=None, finished=True):
@@ -153,9 +153,24 @@ class ScoutingTests(TestCase):
                                                away=away, finished=False), "event": None})
         return rows
 
+    def test_availability_uses_only_official_next_round_chance(self):
+        for chance in (0, 25, 50, 75, 100):
+            with self.subTest(chance=chance):
+                self.assertEqual(availability({
+                    "status": "d", "news": "  Fitness test  ",
+                    "chance_of_playing_this_round": 50, "chance_of_playing_next_round": chance,
+                }), {"status": "d", "news": "Fitness test", "chance": chance})
+        for chance in (None, -1, 101, True, "0", 0.5):
+            with self.subTest(chance=chance):
+                self.assertIsNone(availability({"status": "i", "chance_of_playing_next_round": chance})["chance"])
+        self.assertEqual(availability({"news": False, "status": "other", "chance_of_playing_this_round": 0}),
+                         {"status": None, "chance": None, "news": ""})
+
     def test_collection_uses_completed_weeks_and_keeps_schedule_identity(self):
         rows = self.season()
+        rows["bootstrap-static/"]["payload"]["elements"][0].update(status="u", news="Left club")
         _, prices, snapshot, additions = collect_scouting(lambda path, timeout: rows[path], 2026, {34})
+        self.assertEqual(snapshot["stats"]["34"]["availability"], {"status": "u", "news": "Left club", "chance": None})
         self.assertEqual(additions, [])
         self.assertEqual(prices, {"34": 54})
         self.assertEqual(snapshot["recent"], [2, 3, 4, 5, 6, 7])

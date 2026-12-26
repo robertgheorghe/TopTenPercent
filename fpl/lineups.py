@@ -4,7 +4,7 @@ from collections import Counter
 from datetime import datetime
 
 from .identity import by_id, club_names
-from .scouting import integer, opponents
+from .scouting import availability, integer, opponents
 
 
 def gameweek_window(events, now):
@@ -45,11 +45,14 @@ def default_lineup(owned, positions):
     return {"starters": starters, "bench": bench, "captain": None, "vice": None}
 
 
-def pick_fixtures(identifiers, fixtures, bootstrap):
+def pick_context(identifiers, fixtures, bootstrap):
     elements = by_id(bootstrap["elements"])
     clubs = club_names(bootstrap["teams"])
     by_club = {club: opponents(fixtures, club, clubs) for club in clubs}
-    return {player: by_club.get(elements.get(player, {}).get("team")) for player in identifiers}
+    return {
+        "fixtures": {pid: by_club.get(elements.get(pid, {}).get("team")) for pid in identifiers},
+        "availability": {pid: availability(elements.get(pid, {})) for pid in identifiers},
+    }
 
 
 def match_points(components):

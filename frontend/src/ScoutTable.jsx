@@ -1,9 +1,10 @@
 import { useLayoutEffect, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronRight, Info } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, Info, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 import Shirt from "./Shirt.jsx";
 import { priceLabel } from "./prices.js";
+import { availabilityInfo } from "./scouting.js";
 
 export const columns = {
   price: ["Price", "Current price"],
@@ -119,6 +120,12 @@ export default function ScoutTable({
     const price = prices[player.id];
     const over = !fixed && budget != null && price != null && price > budget;
     const blocked = !fixed && restriction?.(player);
+    const { warning, tone } = availabilityInfo(stats[player.id]?.availability);
+    const warningLabel = warning && (
+      <span className="scout-warning" data-availability={tone} title={warning}>
+        <TriangleAlert aria-hidden="true" />{warning}
+      </span>
+    );
     const id = "scout-" + player.id;
     const descriptions = keys.map((key) => id + key);
     if (blocked) descriptions.push(id + "-club");
@@ -148,9 +155,12 @@ export default function ScoutTable({
               </Button>
             )}
             {fixed ? (
-              <span className="keeper">
-                <span>Keep</span>
-                <b title={player.full_name}>{player.name}</b>
+              <span>
+                <span className="keeper">
+                  <span>Keep</span>
+                  <b title={player.full_name}>{player.name}</b>
+                </span>
+                {warningLabel}
               </span>
             ) : (
               <button
@@ -158,7 +168,7 @@ export default function ScoutTable({
                 className="scout-result-button"
                 type="button"
                 title={player.full_name}
-                aria-label={`${current ? "Compare" : "Select"} ${player.full_name}, ${player.club}`}
+                aria-label={[`${current ? "Compare" : "Select"} ${player.full_name}`, player.club, warning].filter(Boolean).join(", ")}
                 aria-describedby={descriptions.join(" ")}
                 onKeyDown={(event) => onMove(event, index)}
               >
@@ -172,6 +182,7 @@ export default function ScoutTable({
                     </small>
                   </span>
                 </span>
+                {warningLabel}
               </button>
             )}
           </div>

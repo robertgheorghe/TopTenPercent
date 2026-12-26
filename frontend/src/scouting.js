@@ -1,6 +1,24 @@
 import { toTenths, toMillions, amountError } from "./prices.js";
 import { clubName } from "./clubs.js";
 
+const statuses = { a: "Available", d: "Doubtful", i: "Injured", s: "Suspended", u: "Unavailable" };
+
+function warningTone(status, chance) {
+  if (chance == null) return status && status !== "a" ? "grey" : null;
+  if (chance === 0) return "red";
+  if (chance <= 25) return "dark-orange";
+  if (chance <= 50) return "orange";
+  return chance < 100 ? "yellow" : null;
+}
+
+export function availabilityInfo(value) {
+  const status = statuses[value?.status] ?? "Availability unknown";
+  const chance = value?.chance;
+  const label = chance == null ? status : `${status} ${chance}%`;
+  const tone = warningTone(value?.status, chance);
+  return { status, label, tone, warning: tone ? label : "" };
+}
+
 export function currentPlayers(players, teams) {
   const refreshed = teams && Object.keys(teams).length > 0;
   return players.map(player => {

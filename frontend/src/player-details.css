@@ -70,6 +70,8 @@ body:has(.player-details:modal) { overflow: hidden; }
   font-size: 14px;
 }
 .player-details-content > section { min-width: 0; }
+.player-availability { overflow-wrap: anywhere; }
+.player-availability p { margin-top: 4px; }
 .player-details-content h3 {
   display: flex;
   align-items: center;
@@ -121,9 +123,9 @@ body:has(.player-details:modal) { overflow: hidden; }
 .player-details :focus-visible { outline: 2px solid var(--color-ring); outline-offset: -2px; }
 
 @media (max-width: 680px) {
-  .results .has-player-info thead th:first-child { width: calc(40% + 44px); }
+  .results .has-player-info thead th:first-child { width: 52%; }
   .results .has-player-info thead th[data-column="price"] { width: 22%; }
-  .results .has-player-info thead th[data-metric="true"] { width: auto; }
+  .results .has-player-info thead th[data-metric="true"] { width: 26%; }
 }
 
 @media (max-width: 500px) {

@@ -55,7 +55,7 @@ function SquadForm({ catalog, squad }) {
   const [error, setError] = useState("");
   const [active, setActive] = useState(null);
   const [tab, setTab] = useState(loadWorkspaceTab);
-  const [detailId, setDetailId] = useState(null);
+  const [detail, setDetail] = useState(null);
   const [bankEdit, setBankEdit] = useState(null);
   const [bankError, setBankError] = useState("");
   const [marketPrices, setMarketPrices] = useState(catalog.market_prices);
@@ -70,8 +70,8 @@ function SquadForm({ catalog, squad }) {
   const chosen = new Set(draft.picks.filter((pick) => pick.player).map((pick) => pick.player));
   const activePick = active === null ? null : draft.picks[active];
   const currentPlayer = activePick && playersById.get(activePick.player);
-  const detailPlayer = playersById.get(String(detailId));
-  const detailSlot = draft.picks.findIndex((pick) => pick.player === String(detailId));
+  const detailPlayer = playersById.get(String(detail?.id));
+  const detailSlot = draft.picks.findIndex((pick) => pick.player === String(detail?.id));
   const owned = draft.picks.map((pick) => playersById.get(pick.player)).filter(Boolean);
   const counts = clubCounts(owned);
   const excess = [
@@ -295,7 +295,7 @@ function SquadForm({ catalog, squad }) {
               season={catalog.season}
               revision={saved?.revision}
               players={playersById}
-              onPlayer={setDetailId}
+              onPlayer={setDetail}
               onTransfers={() => navigate("transfers")}
               dirty={dirty}
             />
@@ -305,7 +305,8 @@ function SquadForm({ catalog, squad }) {
               player={detailPlayer}
               season={catalog.season}
               market={marketPrices}
-              onClose={() => setDetailId(null)}
+              availability={detail.availability}
+              onClose={() => setDetail(null)}
               action={detailSlot < 0 ? undefined : "Find replacement"}
               onAction={() => openTransfersFor(detailSlot)}
             />
@@ -388,6 +389,7 @@ function SquadForm({ catalog, squad }) {
             <Pitch
               picks={pitchPicks}
               prices={marketPrices.prices}
+              stats={marketPrices.stats}
               currentValue={pitchValues.current}
               players={playersById}
               active={active}

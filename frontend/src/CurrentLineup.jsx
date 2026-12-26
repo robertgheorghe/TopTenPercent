@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { requestJSON } from "./api.js";
 import { PitchMarkings } from "./Pitch.jsx";
-import { lineupMissingPlayer } from "./scouting.js";
+import { availabilityInfo, lineupMissingPlayer } from "./scouting.js";
 import Shirt from "./Shirt.jsx";
 import "./lineup.css";
 
@@ -162,7 +162,7 @@ function useLineupDrag(onDrop) {
   return { drag, start, move, end, click };
 }
 
-function LineupPitch({ lineup, players, onPlayer, subtitle, selected, onSwap, onDrop, captain, vice }) {
+function LineupPitch({ lineup, players, onPlayer, subtitle, availability, selected, onSwap, onDrop, captain, vice }) {
   const { drag, start, move, end, click } = useLineupDrag(onDrop);
   const draggedPlayer = drag && players.get(String(drag.player));
 
@@ -171,6 +171,7 @@ function LineupPitch({ lineup, players, onPlayer, subtitle, selected, onSwap, on
     const benchLabel = benchLabels[benchIndex];
     const role = id === captain ? "Captain" : id === vice ? "Vice-captain" : "";
     const value = subtitle(id);
+    const { warning, tone } = availabilityInfo(availability?.[id]);
     const accessibleValue = value === "DNP" ? "Did not play" : value;
     return (
       <div
@@ -186,11 +187,12 @@ function LineupPitch({ lineup, players, onPlayer, subtitle, selected, onSwap, on
           <button
             type="button"
             className="lineup-details-button"
-            aria-label={[player.full_name, role, accessibleValue, benchLabel].filter(Boolean).join(", ")}
+            aria-label={[player.full_name, role, accessibleValue, warning, benchLabel].filter(Boolean).join(", ")}
             aria-haspopup="dialog"
-            onClick={() => onPlayer(id)}
+            title={warning || undefined}
+            onClick={() => onPlayer({ id, availability: availability?.[id] })}
           >
-            <Shirt player={player} />
+            <Shirt player={player} warningTone={tone} />
             {role && <span className="lineup-role" aria-hidden="true">{id === captain ? "C" : "V"}</span>}
             <span className="lineup-plate">
               <strong title={player.full_name}>{player.name}</strong>
@@ -333,6 +335,7 @@ function LineupEditor({ data, players, onPlayer, onSave, url, expired }) {
         lineup={lineup} players={players} onPlayer={onPlayer} selected={selected}
         onSwap={saving || expired ? null : choose} onDrop={saving || expired ? null : exchange}
         captain={lineup.captain} vice={lineup.vice}
+        availability={data.availability}
         subtitle={(id) => fixtureLabel(data.fixtures[id])}
       />
       <div className="lineup-controls">

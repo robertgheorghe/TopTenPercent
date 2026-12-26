@@ -1,11 +1,11 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BarChart3, CalendarDays, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, BarChart3, CalendarDays, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import useSnapshot from "./useSnapshot.js";
 import { clubName } from "./clubs.js";
 import { priceLabel } from "./prices.js";
-import { sameRevision } from "./scouting.js";
+import { availabilityInfo, sameRevision } from "./scouting.js";
 import Shirt from "./Shirt.jsx";
 import { FixtureDifficulty } from "./FixtureDifficulty.jsx";
 import "./player-details.css";
@@ -90,7 +90,7 @@ function MatchRows({ matches, position, full }) {
   );
 }
 
-export default function PlayerDetails({ player, season, market, onClose, action, onAction }) {
+export default function PlayerDetails({ player, season, market, availability: lineupAvailability, onClose, action, onAction }) {
   const dialog = useRef(null);
   const title = useRef(null);
   const profileButton = useRef(null);
@@ -99,6 +99,8 @@ export default function PlayerDetails({ player, season, market, onClose, action,
   const [full, setFull] = useState(false);
   const checkedAt = market.checked_at;
   const stats = market.stats[player.id];
+  const availability = lineupAvailability ?? stats?.availability;
+  const { status, tone } = availabilityInfo(availability);
   const url = `/api/squad/player/${season}/${player.id}/`;
   const { data, retry } = useSnapshot(url, checkedAt);
   const revisionMismatch = Boolean(data && (
@@ -168,6 +170,14 @@ export default function PlayerDetails({ player, season, market, onClose, action,
         <div><dt>Selected by</dt><dd>{stats?.ownership == null ? "—" : stats.ownership.toFixed(1) + "%"}</dd></div>
       </dl>
       <div className="player-details-content">
+        <section aria-label="FPL availability" className="player-availability">
+          <strong data-availability={tone}>
+            {tone && <TriangleAlert aria-hidden="true" />}{status}
+          </strong>
+          {" · "}
+          {availability?.chance == null ? "Chance not provided for next gameweek" : `${availability.chance}% chance of playing next gameweek`}
+          {availability?.news && <p>{availability.news}</p>}
+        </section>
         {data === undefined && <p role="status">Loading player details…</p>}
         {data === null && <p role="alert">Couldn’t load player details.</p>}
         {revisionMismatch && <p role="alert">Refresh prices and stats to sync player details.</p>}

@@ -271,6 +271,18 @@ def player_week(player, fixtures, club):
     }
 
 
+def availability(element):
+    """Keep next-gameweek chance independent of status, fixtures and past minutes."""
+    status = element.get("status")
+    news = element.get("news")
+    chance = integer(element.get("chance_of_playing_next_round"), 0)
+    return {
+        "status": status if status in ("a", "d", "i", "s", "u") else None,
+        "chance": chance if chance is not None and chance <= 100 else None,
+        "news": news.strip() if isinstance(news, str) else "",
+    }
+
+
 def season_stats(element, weeks):
     points = integer(element.get("total_points"))
     matches = [match for week in weeks.values() for match in (week["matches"] or [])]
@@ -297,6 +309,7 @@ def season_stats(element, weeks):
     return {
         "total_points": points, "points_per_game": per_game, "form": form,
         "ownership": percent(element.get("selected_by_percent")),
+        "availability": availability(element),
         "appearances": len(appearances) if complete else None,
         "unreconciled": not complete,
     }

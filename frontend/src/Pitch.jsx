@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeftRight, Check, ChevronRight, List, Plus } from "lucide-react";
 import { priceLabel } from "./prices.js";
 import { clubName } from "./clubs.js";
+import { availabilityInfo } from "./scouting.js";
 import Shirt from "./Shirt.jsx";
 import Segment from "./Segment.jsx";
 
@@ -48,6 +49,7 @@ export default function Pitch({
   preview,
   currentValue,
   prices,
+  stats,
   bank,
 }) {
   const [view, setView] = useState("pitch");
@@ -68,9 +70,10 @@ export default function Pitch({
     const player = players.get(pick.player);
     const name = player?.name ?? (pick.player ? `Player ${pick.player}` : "Add");
     const current = prices[pick.player];
+    const { warning, tone } = availabilityInfo(stats[pick.player]?.availability);
     const price = !pick.player ? slot.label : current == null ? "—" : priceLabel(current);
     const title = player
-      ? `${player.full_name} · ${clubName(player.club)} · Current price ${priceLabel(current)}`
+      ? [player.full_name, clubName(player.club), "Current price " + priceLabel(current), warning].filter(Boolean).join(" · ")
       : `Add ${slot.name}`;
     return (
       <button
@@ -85,7 +88,7 @@ export default function Pitch({
         disabled={disabled}
         onClick={(event) => onSelect(index, event.detail === 0)}
       >
-        {player ? <Shirt player={player} /> : <Plus aria-hidden="true" />}
+        {player ? <Shirt player={player} warningTone={tone} /> : <Plus aria-hidden="true" />}
         {view === "pitch" ? (
           <>
             <span className="plate">

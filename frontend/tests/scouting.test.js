@@ -2,7 +2,7 @@ import { correctPick, playerValues, sortedValues, squadValue, squadValues } from
 import { chartScale, pointDifference, weekLabel } from "../src/comparison.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { emptyReason, candidates, clubRestriction, currentPlayers, lineupMissingPlayer, shortlist, reviewAmounts, transferPreview, sameRevision } from "../src/scouting.js";
+import { availabilityInfo, emptyReason, candidates, clubRestriction, currentPlayers, lineupMissingPlayer, shortlist, reviewAmounts, transferPreview, sameRevision } from "../src/scouting.js";
 import { amountError, toMillions, toTenths, valuation } from "../src/prices.js";
 
 const players = currentPlayers(["ARS", "ARS", "ARS", "EVE", "ARS", "FUL", "MCI", "BOU", "LIV"]
@@ -25,6 +25,30 @@ const search = options => ids(shortlist(pool, market, {
   query: "", affordableOnly: false, budget: 56,
   stat: "total_points", sort: { column: "stat", ascending: false }, ...options,
 }));
+
+test("availability preserves unknowns, explicit zero and advisory warnings", () => {
+  assert.deepEqual(availabilityInfo(), { status: "Availability unknown", label: "Availability unknown", tone: null, warning: "" });
+  assert.equal(availabilityInfo({ status: "a", chance: null }).label, "Available");
+  assert.equal(availabilityInfo({ status: "a", chance: 100 }).warning, "");
+  assert.equal(availabilityInfo({ status: "d", chance: 75 }).warning, "Doubtful 75%");
+  assert.equal(availabilityInfo({ status: "d", chance: null }).warning, "Doubtful");
+  assert.equal(availabilityInfo({ status: "i", chance: 0 }).warning, "Injured 0%");
+  assert.equal(availabilityInfo({ status: "s" }).warning, "Suspended");
+  assert.equal(availabilityInfo({ status: "u" }).warning, "Unavailable");
+  assert.equal(availabilityInfo({ status: null, chance: 0 }).label, "Availability unknown 0%");
+});
+
+test("triangle colour follows next-gameweek chance, with grey reserved for missing flagged chances", () => {
+  for (const [chance, tone] of [[0, "red"], [25, "dark-orange"], [50, "orange"], [75, "yellow"], [100, null], [null, "grey"]]) {
+    const info = availabilityInfo({ status: "d", chance });
+    assert.equal(info.tone, tone);
+    assert.equal(Boolean(info.warning), tone !== null);
+  }
+  assert.equal(availabilityInfo({ status: "i", chance: 0 }).tone, "red");
+  assert.equal(availabilityInfo({ status: "s" }).tone, "grey");
+  assert.equal(availabilityInfo({ status: "a", chance: null }).tone, null);
+  assert.equal(availabilityInfo({ status: "a", chance: 100 }).tone, null);
+});
 
 test("an older catalog detects an unknown starter or substitute but allows an unsaved week", () => {
   const catalog = new Map(players.map(player => [String(player.id), player]));
