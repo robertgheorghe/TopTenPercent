@@ -134,6 +134,7 @@ class SquadSetupTests(APITestCase):
 
         self.assertEqual(self.client.put(url, {**save_data, "gameweek": 2}, format="json").status_code, 200)
         move = {"season": 2026, "revision": squad["revision"], "outgoing": 15, "incoming": 16,
+                "gameweek": 2, "upcoming": 2, "free_transfers": None,
                 "selling_price": 51, "purchase_price": 51}
         self.assertEqual(self.client.post(self.url + "transfers/", move, format="json").status_code, 201)
         review = self.client.get(url).json()
@@ -407,10 +408,120 @@ class SquadSetupTests(APITestCase):
 
     def save_start(self):
         self.import_catalog(official_snapshot())
+        self.start_calendar()
         first = {**self.valid_squad(), "bank": 4}
         self.assertEqual(self.client.put(self.url, first, format="json").status_code, 200)
         return {"season": 2026, "revision": 1, "outgoing": 15, "incoming": 16,
+                "gameweek": 2, "upcoming": 2, "free_transfers": None,
                 "selling_price": 52, "purchase_price": 54}
+
+    def start_calendar(self):
+        self.bootstrap = official_snapshot()["observations"]["bootstrap-static/"]["payload"]
+        self.enterContext(patch("toptenpercent.lineups.official", return_value=self.bootstrap))
+        self.now = self.enterContext(patch("toptenpercent.squads.timezone.now"))
+        self.now.return_value = datetime.fromisoformat("2026-08-21T17:30:00Z")
+
+    def test_allowance_deadline_rollover_override_and_calendar_failure(self):
+        data = self.save_start()
+        url = self.url + "transfers/"
+        self.assertIsNone(self.client.get(url).json()["free_transfers"])
+        for invalid in (-1, 6, True, 2.0, "0", None):
+            self.assertEqual(self.client.patch(self.url, {**data, "override": invalid}, format="json").status_code, 400)
+        result = self.client.patch(self.url, {**data, "override": 0}, format="json").json()
+        self.assertEqual((result["revision"], result["free_transfers"]), (1, 0))
+        self.assertEqual(self.client.post(url, data, format="json").status_code, 409)
+        self.now.return_value = datetime.fromisoformat("2026-08-22T17:29:59Z")
+        self.assertEqual(self.client.get(url).json()["free_transfers"], 0)
+        self.now.return_value = datetime.fromisoformat("2026-08-22T17:30:00Z")
+        for _ in range(2):
+            self.assertEqual(self.client.get(url).json()["free_transfers"], 1)
+        self.assertEqual(self.client.post(url, {**data, "free_transfers": 0}, format="json").status_code, 409)
+        self.now.return_value = datetime.fromisoformat("2026-08-29T17:30:00Z")
+        self.assertEqual(self.client.get(url).json()["free_transfers"], 5)
+        self.bootstrap["events"].pop()
+        self.assertEqual(self.client.get(url).status_code, 502)
+        self.assertEqual(self.client.post(url, data, format="json").status_code, 502)
+        self.assertFalse(CompletedTransfer.objects.exists())
+
+    def plan_data(self):
+        data = self.save_start()
+        catalog = PlayerCatalog.objects.get()
+        # First move alone exceeds both bank and club limit. Second frees both.
+        forward = next(player for player in catalog.players if player["id"] == 14)
+        catalog.players.append({**forward, "id": 17, "club": "ARS"})
+        catalog.save()
+        moves = [{"outgoing": 14, "incoming": 17, "selling_price": 50, "purchase_price": 70},
+                 {"outgoing": 13, "incoming": 16, "selling_price": 66, "purchase_price": 50}]
+        return {key: data[key] for key in ("season", "revision", "gameweek", "upcoming", "free_transfers")} | {
+            "moves": moves, "override": 1,
+        }
+
+    def test_plan_pools_funds_groups_history_and_counts_later_confirmations(self):
+        data = self.plan_data()
+        url = self.url + "transfers/"
+        result = self.client.post(url, data, format="json")
+        self.assertEqual(result.status_code, 201, result.json())
+        saved = result.json()
+        self.assertEqual((saved["bank"], saved["revision"]), (0, 2))
+        self.assertEqual(saved["picks"][12:14], [{"player_id": 16, "purchase_price": 50},
+                                              {"player_id": 17, "purchase_price": 70}])
+        self.assertEqual(len(saved["history"]), 2)
+        for record in saved["history"]:
+            self.assertEqual((record["batch_revision"], record["gameweek"], record["bank_before"],
+                              record["bank_after"]), (2, 2, 4, 0))
+            self.assertEqual((record["free_before"], record["free_after"], record["estimated_hit"]), (1, 0, 4))
+        self.assertEqual(self.client.post(url, data, format="json").status_code, 409)
+        single = {"season": 2026, "revision": 2, "gameweek": 2, "upcoming": 2, "free_transfers": 0,
+                  "outgoing": 16, "incoming": 14, "selling_price": 50, "purchase_price": 50}
+        history = self.client.post(url, single, format="json").json()["history"]
+        self.assertEqual((history[0]["batch_revision"], history[0]["estimated_hit"]), (3, 4))
+        edit = {**self.valid_squad(), "revision": 3, "upcoming": 2, "free_transfers": 0, "override": 3}
+        self.assertEqual(self.client.put(self.url, edit, format="json").json()["history"], history)
+        self.assertEqual(self.client.get(url).json()["free_transfers"], 3)
+
+    def test_invalid_or_failed_batch_cannot_partially_save(self):
+        data = self.plan_data()
+        url = self.url + "transfers/"
+        first, second = data["moves"]
+        baseline = self.client.get(self.url).json()
+        changes = [{"moves": []}, {"moves": [None]}, {"gameweek": 3}, {"gameweek": False},
+                   {"moves": [{**first, "purchase_price": 50}]}]
+        for key, value in (("outgoing", 14), ("incoming", 17), ("incoming", 14),
+                           ("selling_price", 65), ("selling_price", True), ("purchase_price", 0)):
+            changes.append({"moves": [first, {**second, key: value}]})
+        for change in changes:
+            with self.subTest(change=change):
+                self.assertEqual(self.client.post(url, {**data, **change}, format="json").status_code, 400)
+        with patch.object(Squad, "save", side_effect=RuntimeError), self.assertRaises(RuntimeError):
+            self.client.post(url, data, format="json")
+        self.assertEqual(self.client.get(self.url).json(), baseline)
+        self.assertIsNone(self.client.get(url).json()["free_transfers"])
+
+    def test_late_record_does_not_rewrite_allowance_or_infer_past_moves(self):
+        data = self.save_start()
+        url = self.url + "transfers/"
+        self.client.patch(self.url, {**data, "override": 1}, format="json")
+        self.now.return_value = datetime.fromisoformat("2026-08-23T17:30:00Z")
+        late = {**data, "upcoming": 4, "free_transfers": 3}
+        entry = self.client.post(url, late, format="json").json()["history"][0]
+        self.assertEqual(entry["gameweek"], 2)
+        self.assertIsNone(entry["estimated_hit"])
+        self.assertEqual(self.client.get(url).json()["free_transfers"], 3)
+        self.assertEqual(Squad.objects.get().allowance_gameweek, 2)
+
+    def test_deadline_after_last_week_only_allows_late_entries(self):
+        data = self.save_start()
+        url = self.url + "transfers/"
+        self.now.return_value = datetime.fromisoformat("2026-08-30T17:30:00Z")
+        window = self.client.get(url).json()
+        self.assertIsNone(window["upcoming"])
+        self.assertEqual(window["last"], 10)
+        late = {**data, "upcoming": None, "gameweek": 10, "override": 0}
+        self.assertEqual(self.client.patch(self.url, late, format="json").status_code, 400)
+        self.assertEqual(self.client.post(url, {**late, "gameweek": 11}, format="json").status_code, 400)
+        entry = self.client.post(url, late, format="json").json()["history"][0]
+        self.assertEqual((entry["gameweek"], entry["estimated_hit"]), (10, 4))
+        self.assertIsNone(Squad.objects.get().free_transfers)
 
     def test_transfer_prices_bank_reopen_and_stale_tab(self):
         transfer = self.save_start()

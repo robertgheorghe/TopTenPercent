@@ -32,9 +32,11 @@ def calendar(season):
     events = by_id(bootstrap["events"])
     if set(events) != set(range(1, 2 * len(bootstrap["teams"]) - 1)):
         raise ValueError("Incomplete calendar")
-    deadlines = [datetime.fromisoformat(event["deadline_time"]) for event in events.values()]
+    deadlines = [datetime.fromisoformat(events[gw]["deadline_time"]) for gw in sorted(events)]
     if any(deadline.utcoffset() is None for deadline in deadlines):
         raise ValueError("Deadline without time zone")
+    if any(a >= b for a, b in zip(deadlines, deadlines[1:])):
+        raise ValueError("Gameweek deadlines out of order")
     if datetime.fromisoformat(events[1]["deadline_time"]).year != season:
         raise ValueError("Different FPL season")
     return bootstrap, events

@@ -1,4 +1,4 @@
-import { clubCounts } from "./scouting.js";
+import { clubCounts, reviewAmounts } from "./scouting.js";
 import { priceLabel } from "./prices.js";
 import { clubName } from "./clubs.js";
 
@@ -20,6 +20,38 @@ export function restorePlan(raw, squad, players) {
 
 export function planBalance(amount) {
   return amount < 0 ? priceLabel(-amount) + " over" : priceLabel(amount);
+}
+
+export function transferImpact(before, count, week) {
+  if (week === 1) return { after: before, hit: 0 };
+  if (before == null) return { after: null, hit: null };
+  return { after: Math.max(0, before - count), hit: Math.max(0, count - before) * 4 };
+}
+
+export function actualPlan(lines, edits, bank) {
+  let balance = bank;
+  const moves = lines.map(({ out, replacement, selling, cost }) => {
+    const amounts = reviewAmounts({
+      bank: 0, sellingPrice: selling, marketPrice: cost, ...edits[out.id],
+    });
+    balance = balance == null || amounts.after == null ? null : balance + amounts.after;
+    return {
+      outgoing: out.id, incoming: replacement.id,
+      selling_price: amounts.sale, purchase_price: amounts.cost,
+    };
+  });
+  return { moves, balance };
+}
+
+// Old single transfers have no batch revision. Never infer groups from dates.
+export function historyBatches(history) {
+  const batches = new Map();
+  for (const move of history) {
+    const key = move.batch_revision ?? "single-" + move.id;
+    if (!batches.has(key)) batches.set(key, { ...move, moves: [] });
+    batches.get(key).moves.push(move);
+  }
+  return Array.from(batches.values());
 }
 
 // Rebuild the projection from the saved squad each time, including after a price refresh.

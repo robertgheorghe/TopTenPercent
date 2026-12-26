@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { priceLabel, toMillions } from "./prices.js";
 import { sortedValues } from "./values.js";
+import { historyBatches } from "./plan.js";
+import { hitLabel } from "./TransferTerms.jsx";
 import Shirt from "./Shirt.jsx";
 import "./details.css";
 
@@ -53,7 +55,7 @@ function Money({ amount, signed = false }) {
 
 function History({ history, players }) {
   const groups = new Map();
-  for (const move of history) {
+  for (const move of historyBatches(history)) {
     const key = month.format(new Date(move.recorded_at));
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(move);
@@ -80,16 +82,23 @@ function History({ history, players }) {
               <ol>
                 {moves.map((move) => (
                   <li key={move.id}>
-                    <time dateTime={move.recorded_at}>{date.format(new Date(move.recorded_at))}</time>
-                    <div className="movement">
-                      {["outgoing", "incoming"].map((key, i) => (
-                        <div key={key}>
-                          <small>{i ? "In" : "Out"}</small>
-                          <Identity id={move[key]} player={players.get(String(move[key]))} />
-                          <span>
-                            <small>{i ? "Purchase price" : "Selling price"}</small>{" "}
-                            {priceLabel(i ? move.purchase_price : move.selling_price)}
-                          </span>
+                    <div>
+                      {move.gameweek && <b>GW{move.gameweek} · {move.moves.length} {move.moves.length === 1 ? "move" : "moves"}</b>}
+                      <time dateTime={move.recorded_at}>{date.format(new Date(move.recorded_at))}</time>
+                    </div>
+                    <div className="history-batch">
+                      {move.moves.map(line => (
+                        <div className="movement" key={line.id}>
+                          {["outgoing", "incoming"].map((key, i) => (
+                            <div key={key}>
+                              <small>{i ? "In" : "Out"}</small>
+                              <Identity id={line[key]} player={players.get(String(line[key]))} />
+                              <span>
+                                <small>{i ? "Purchase price" : "Selling price"}</small>{" "}
+                                {priceLabel(i ? line.purchase_price : line.selling_price)}
+                              </span>
+                            </div>
+                          ))}
                         </div>
                       ))}
                     </div>
@@ -100,6 +109,8 @@ function History({ history, players }) {
                         {priceLabel(move.bank_after)}
                       </strong>
                       <Money amount={move.bank_after - move.bank_before} signed />
+                      {move.free_before != null && <small>Free transfers {move.free_before} → {move.free_after}</small>}
+                      {move.gameweek && <small>Estimated hit {hitLabel(move.estimated_hit)}</small>}
                     </div>
                   </li>
                 ))}

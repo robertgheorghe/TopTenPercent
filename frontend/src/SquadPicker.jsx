@@ -60,6 +60,7 @@ export default function SquadPicker({
   amounts,
   onPreview,
   onTransfer,
+  calendar,
   plan,
   onAdd,
   saving,
@@ -239,9 +240,10 @@ export default function SquadPicker({
     close();
   }
 
-  async function confirmMove() {
+  async function confirmMove(terms) {
     if (busy || !preview || !onTransfer || !candidate || transferRestriction) return;
     await onTransfer({
+      ...terms,
       outgoing: current.player.id,
       incoming: preview.incoming,
       selling_price: amounts.sale,
@@ -324,6 +326,7 @@ export default function SquadPicker({
       )}
       {preview ? (
         <TransferReview
+          calendar={calendar}
           current={current.player}
           player={candidate}
           bank={bank}

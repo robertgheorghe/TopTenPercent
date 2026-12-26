@@ -37,14 +37,19 @@ Reload the page. In **Transfers**, pick 15 players, enter purchase prices in
 £m and set your bank. Choose **Save squad**, then **Refresh** for new
 players, current prices, clubs and scouting.
 
-Select a player to compare and preview replacements. Make the move in FPL
-first, then confirm the actual prices here to update your local squad, bank
-and history. The app never submits transfers to FPL.
+Use **Set free transfers** to enter your remaining FPL allowance for the
+upcoming gameweek. Each deadline adds one up to five. Correct the balance
+if you made unrecorded moves. **Edit squad** also lets you correct picks,
+purchase prices and bank without logging transfers.
 
-To pool sale prices, tap **×** at the top left of each outgoing shirt.
-Tap a faded shirt and use **+** in Scout or
-**Add to plan** in Compare. The draft stays in this browser. **View saved
-squad** returns to your real picks. Only single moves can be confirmed.
+Tap a shirt to compare and preview a single move. To pool sales, tap **×**
+on each outgoing shirt. Tap a faded shirt and use **+** in Scout or **Add
+to plan** in Compare. The draft stays in this browser.
+
+Make the moves in FPL first. Check the gameweek and actual prices in
+**Preview transfer** or **Review actual prices**, then confirm locally.
+Older weeks leave your current allowance unchanged. The app never submits
+transfers to FPL.
 
 In **Current squad**, save your lineup in **Pick Team** before each
 gameweek deadline. **Points** shows the latest locked gameweek.

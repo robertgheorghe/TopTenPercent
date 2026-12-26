@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import Shirt from "./Shirt.jsx";
+import { TransferTerms, useTransferTerms } from "./TransferTerms.jsx";
 
 function fieldValue(edit, price) {
   return edit ?? (price == null ? "" : toMillions(price));
@@ -20,7 +21,9 @@ export default function TransferReview({
   onBack,
   onConfirm,
   busy,
+  calendar,
 }) {
+  const terms = useTransferTerms(calendar);
   const { saleEdit, costEdit, sellingPrice, marketPrice } = preview;
   const { sale, cost, after } = amounts;
   const [editing, setEditing] = useState(false);
@@ -38,6 +41,7 @@ export default function TransferReview({
   ].filter(([, amount, reference]) => reference != null && amount > 0 && Math.abs(amount - reference) > 5);
   const needsCheck = deviations.length > 0 && !invalidBalance && after != null;
   const blocked =
+    !terms.fields ||
     (needsCheck && accepted !== checkKey) ||
     busy ||
     Boolean(restriction) ||
@@ -53,7 +57,7 @@ export default function TransferReview({
     if (blocked) return;
     setError("");
     try {
-      await onConfirm();
+      await onConfirm(terms.fields);
     } catch (failure) {
       setError(failure.detail || "Couldn’t confirm the save. Reload to check history before retrying.");
     }
@@ -170,6 +174,7 @@ export default function TransferReview({
             </div>
           </dl>
         </div>
+        <TransferTerms terms={terms} count={1} busy={busy} />
         {bank == null && <p role="alert">Set your bank balance on the pitch first.</p>}
         {restriction && (
           <p id="transfer-club-restriction" role="alert" className="error">

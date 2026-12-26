@@ -133,6 +133,12 @@
   padding: 18px 0;
   border-bottom: 1px solid var(--rule);
 }
+.history-month time { display: block; }
+.history-batch .movement + .movement {
+  border-top: 1px solid var(--rule);
+  margin-top: 12px;
+  padding-top: 12px;
+}
 .movement {
   display: grid;
   gap: 12px;
@@ -169,7 +175,7 @@
     grid-template-columns: 1fr 180px;
     gap: 12px;
   }
-  .history-month time {
+  .history-month li > div:first-child {
     grid-column: 1/-1;
     font-size: 13px;
   }

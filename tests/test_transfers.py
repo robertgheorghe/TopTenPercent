@@ -2,10 +2,24 @@
 
 import unittest
 
-from fpl.transfers import replacement_budget, selling_price
+from fpl.transfers import available_transfers, replacement_budget, selling_price, transfer_impact
 
 
 class TransferCalculationTests(unittest.TestCase):
+    def test_deadlines_never_infer_a_starting_balance_or_roll_past_season_end(self):
+        self.assertIsNone(available_transfers(None, None, 18))
+        self.assertIsNone(available_transfers(3, 38, None))
+        self.assertEqual(available_transfers(0, 18, 18), 0)
+        self.assertEqual(available_transfers(0, 18, 21), 3)
+        self.assertEqual(available_transfers(2, 18, 25), 5)
+
+    def test_cost_is_incremental_and_unknown_is_distinct_from_zero(self):
+        self.assertEqual(transfer_impact(None, 3, 1), (None, 0))
+        self.assertEqual(transfer_impact(None, 3, 2), (None, None))
+        self.assertEqual(transfer_impact(2, 1, 18), (1, 0))
+        self.assertEqual(transfer_impact(1, 3, 18), (0, 8))
+        self.assertEqual(transfer_impact(0, 1, 18), (0, 4))
+
     def test_unchanged_price(self):
         self.assertEqual(selling_price(50, 50), 50)
 

@@ -77,6 +77,90 @@
   .plan-start { order: 1; width: 100%; margin-bottom: 8px; }
 }
 .plan-add:hover { background: var(--tint); }
+.allowance-bar, .bank-summary, .edit-balances, .transfer-terms, .allowance-bar .free-counter {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.allowance-bar { max-width: 740px; margin: auto; padding-top: 16px; }
+.allowance-bar:has(~ .plan-bar) { max-width: none; }
+.allowance-bar > button:last-child { margin-left: auto; }
+.allowance-bar > span, .transfer-terms, .squad-dialog p { color: var(--quiet); }
+.allowance-bar b { color: var(--ink); }
+.squad-dialog {
+  margin: auto;
+  width: min(94vw, 560px);
+  max-height: 92dvh;
+  overscroll-behavior: contain;
+  padding: clamp(14px, 3vw, 24px);
+  color: var(--ink);
+  background: white;
+  border-radius: 14px;
+  font-size: 14px;
+}
+.squad-dialog::backdrop { background: rgb(10 25 43 / 42%); }
+.squad-dialog h2 { font-size: 23px; }
+.squad-dialog p { margin-block: 10px 16px; }
+.squad-dialog .error { color: var(--color-destructive); }
+.squad-dialog .squad-price-actions { justify-content: flex-end; }
+.actual-prices, .edit-picks {
+  max-height: 39dvh;
+  overflow: auto;
+  padding: 5px;
+  border-block: 1px solid var(--rule);
+}
+.actual-prices > div, .edit-picks > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding-block: 8px;
+}
+.actual-prices > div + div, .edit-picks > div + div { border-top: 1px solid var(--rule); }
+.actual-prices label { color: var(--quiet); font-size: 13px; overflow-wrap: anywhere; }
+.actual-prices b { display: block; color: var(--ink); font-size: 15px; }
+.actual-prices input, .edit-balances input { margin-top: 4px; }
+.edit-picks > div { grid-template-columns: 32px minmax(0, 1fr) 78px; }
+.edit-picks > div:first-child { position: sticky; top: -5px; background: white; z-index: 1; }
+.edit-balances { align-items: end; margin-bottom: 12px; }
+.edit-balances input { display: block; max-width: 96px; height: 36px; }
+.edit-picks select { min-width: 0; }
+.edit-picks select, .edit-picks input, .edit-balances input { font-weight: 400; }
+.transfer-terms { justify-content: space-between; align-items: start; gap: 10px; }
+.transfer-terms small { width: 100%; }
+.free-counter { font-weight: 600; }
+.free-counter > div {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  margin-top: 4px;
+  border: 1px solid var(--color-input);
+  border-radius: 8px;
+  background: white;
+  color: var(--blue);
+}
+.allowance-bar .free-counter > div { margin-top: 0; }
+.free-counter output { width: 32px; text-align: center; font-size: 17px; color: var(--ink); }
+.transfer-terms strong, .transfer-terms select {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink);
+}
+.transfer-terms strong { font-size: 17px; padding-block: 6px; }
+.bank-summary { justify-content: space-between; margin-block: 16px; }
+@media (max-width: 540px) {
+  .transfer-terms > :is(label,span,.free-counter) { width: 46%; }
+  .allowance-bar { gap: 6px; }
+  .allowance-bar button { padding-inline: 8px; }
+  .edit-balances, .transfer-terms { gap: 8px; }
+  .edit-balances input { max-width: 86px; height: 39px; }
+  .squad-dialog button { min-height: 40px; }
+  .actual-prices > div, .edit-picks > div { gap: 5px; }
+  .squad-dialog input, .squad-dialog select { font-size: 16px; }
+}
 @media (max-width: 960px) {
   .workspace:has(.plan-review) { display: flex; flex-direction: column; }
   .plan-review { order: 1; }

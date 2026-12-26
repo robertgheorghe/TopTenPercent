@@ -7,7 +7,7 @@ import {
   shortlist, shortlistWindow, reviewAmounts, transferPreview, sameRevision,
 } from "../src/scouting.js";
 import { amountError, toMillions, toTenths, valuation } from "../src/prices.js";
-import { planBalance, projectPlan, restorePlan } from "../src/plan.js";
+import { actualPlan, historyBatches, planBalance, projectPlan, restorePlan, transferImpact } from "../src/plan.js";
 
 const players = currentPlayers(["ARS", "ARS", "ARS", "EVE", "ARS", "FUL", "MCI", "BOU", "LIV"]
   .map((club, index) => ({
@@ -21,6 +21,35 @@ const planRows = [1, 2, 3, 4, 9].map((id, index) => ({
 }));
 const planPrices = { 5: 85, 6: 85, 7: 86, 10: 42 };
 const planPlayers = new Map(catalog).set("10", { ...players[8], id: 10 });
+
+test("review pools edited prices and validates missing amounts without changing the draft", () => {
+  const { lines } = projectPlan({ 4: "6", 9: "10" }, planRows, planPlayers, { 10: 42 }, 2);
+  assert.equal(actualPlan(lines, {}, 2).balance, null);
+  assert.equal(actualPlan(lines, { 4: { costEdit: "8.51" } }, 2).balance, null);
+  const result = actualPlan(lines, { 4: { costEdit: "8.6" }, 9: { saleEdit: "6.1" } }, 2);
+  assert.equal(result.balance, 0);
+  assert.deepEqual(result.moves, [
+    { outgoing: 4, incoming: 6, selling_price: 65, purchase_price: 86 },
+    { outgoing: 9, incoming: 10, selling_price: 61, purchase_price: 42 },
+  ]);
+  assert.equal(lines[0].cost, null);
+});
+
+test("estimated points use remaining free transfers, including zero and unknown", () => {
+  assert.deepEqual(transferImpact(3, 2, 18), { after: 1, hit: 0 });
+  assert.deepEqual(transferImpact(1, 3, 18), { after: 0, hit: 8 });
+  assert.deepEqual(transferImpact(0, 1, 18), { after: 0, hit: 4 });
+  assert.deepEqual(transferImpact(null, 1, 18), { after: null, hit: null });
+  assert.deepEqual(transferImpact(null, 3, 1), { after: null, hit: 0 });
+});
+
+test("history groups each confirmation once without merging legacy moves", () => {
+  const history = [5, 4, 3, 2, 1].map(id => ({
+    id, batch_revision: id > 3 ? 5 : id === 3 ? 4 : null,
+  }));
+  assert.deepEqual(historyBatches(history).map(batch => batch.moves.map(line => line.id)),
+    [[5, 4], [3], [2], [1]]);
+});
 
 test("pooled sales fund either position first, with no minimum reserve", () => {
   const draft = { 4: null, 9: null };

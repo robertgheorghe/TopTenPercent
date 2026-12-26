@@ -1,7 +1,23 @@
-"""Pure single-transfer calculations in integer GBP 0.1m units (50 = GBP 5.0m)."""
+"""Classic transfers in integer GBP 0.1m units (50 = GBP 5.0m)."""
 
 
 MAX_AMOUNT = 2_147_483_647
+
+
+def available_transfers(balance, anchor, upcoming):
+    """Derive from the last manual set or confirmation, never from history."""
+    if balance is None or upcoming is None:
+        return None
+    return min(5, balance + max(0, upcoming - anchor))
+
+
+def transfer_impact(before, count, gameweek):
+    """Return remaining transfers and incremental points cost for one batch."""
+    if gameweek == 1:  # unlimited until the first deadline
+        return before, 0
+    if before is None:
+        return None, None
+    return max(0, before - count), 4 * max(0, count - before)
 
 
 def _validate_amount(name, value, minimum):

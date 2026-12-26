@@ -18,6 +18,8 @@ class Squad(models.Model):
     bank = models.PositiveIntegerField()
     picks = models.JSONField()
     revision = models.PositiveIntegerField(default=1)
+    free_transfers = models.PositiveSmallIntegerField(null=True)
+    allowance_gameweek = models.PositiveSmallIntegerField(null=True)
 
 
 class CompletedTransfer(models.Model):
@@ -29,6 +31,12 @@ class CompletedTransfer(models.Model):
     purchase_price = models.PositiveIntegerField()
     bank_before = models.PositiveIntegerField()
     bank_after = models.PositiveIntegerField()
+    # One squad revision per confirmation. Older records have no known gameweek.
+    batch_revision = models.PositiveIntegerField(null=True)
+    gameweek = models.PositiveSmallIntegerField(null=True)
+    free_before = models.PositiveSmallIntegerField(null=True)
+    free_after = models.PositiveSmallIntegerField(null=True)
+    estimated_hit = models.PositiveSmallIntegerField(null=True)
 
 
 class GameweekLineup(models.Model):

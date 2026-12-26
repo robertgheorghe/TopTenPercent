@@ -1,5 +1,7 @@
 import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { PlanBar, PlanReview } from "./TransferPlan.jsx";
+import { ApplyPlan, PlanBar, PlanReview } from "./TransferPlan.jsx";
+import SquadEdit, { AllowanceBar } from "./SquadEdit.jsx";
+import { useAllowance } from "./TransferTerms.jsx";
 import { projectPlan, restorePlan } from "./plan.js";
 import SquadPicker, { mobilePicker } from "./SquadPicker.jsx";
 import { amountError, toMillions, toTenths } from "./prices.js";
@@ -46,6 +48,7 @@ function draftFrom(squad) {
 function SquadForm({ catalog, squad }) {
   const [draft, setDraft] = useState(() => draftFrom(squad));
   const [saved, setSaved] = useState(squad);
+  const [dialog, setDialog] = useState(null);
   const [priceEditorKey, setPriceEditorKey] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [preview, setPreview] = useState(null);
@@ -111,6 +114,7 @@ function SquadForm({ catalog, squad }) {
     timeZone: "UTC",
   }).format(new Date(catalog.captured_at));
   const checkedAt = marketPrices.checked_at;
+  const calendar = useAllowance(catalog.season, saved?.revision ?? 0, checkedAt);
   const checkedLabel =
     checkedAt &&
     new Intl.DateTimeFormat("en-GB", {
@@ -221,8 +225,21 @@ function SquadForm({ catalog, squad }) {
     }
   }
 
-  async function persist(move) {
-    if (hasPlan && !window.confirm("Saving squad changes will clear your transfer plan. Continue?")) {
+  async function saveBalance(fields) {
+    setSaving(true);
+    try {
+      await requestJSON("/api/squad/", {
+        method: "PATCH",
+        body: { season: catalog.season, revision: saved.revision, checked_at: checkedAt, ...fields },
+      });
+      calendar.retry();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function persist(move, correction) {
+    if (hasPlan && !move?.moves && !window.confirm("Saving squad changes will clear your transfer plan. Continue?")) {
       throw { detail: "Save cancelled. Your plan is unchanged." };
     }
     setSaving(true);
@@ -235,7 +252,7 @@ function SquadForm({ catalog, squad }) {
           season: catalog.season,
           revision: saved?.revision ?? 0,
           checked_at: checkedAt,
-          ...(move || {
+          ...(move || correction || {
             bank,
             confirm_existing_excess: confirmExcess,
             picks: draft.picks.map(({ player, price }) => ({
@@ -246,13 +263,17 @@ function SquadForm({ catalog, squad }) {
         },
       });
       setPreview(null);
+      setDialog(null);
+      setPlanning(false);
       if (hasPlan) saveMoves({});
       setSaved(data);
-      setCheckLineup(Boolean(move));
+      setCheckLineup(Boolean(move) || !!saved && saved.picks.some(pick =>
+        !data.picks.some(next => next.player_id === pick.player_id)));
       setDraft(draftFrom(data));
       setDirty(false);
       setConfirmExcess(false);
-      setNotice(move ? "Transfer confirmed. Squad, bank and history updated." : "Squad saved.");
+      setNotice(move?.moves ? "Plan applied. Squad, bank and history updated." :
+        move ? "Transfer confirmed. Squad, bank and history updated." : "Squad saved.");
     } finally {
       setSaving(false);
     }
@@ -384,6 +405,19 @@ function SquadForm({ catalog, squad }) {
             />
           )}
           {storageWarning && <p role="alert">Browser storage unavailable. Draft changes may be lost on reload.</p>}
+          {saved && !dirty && !preview && active === null && !editingBank && (
+            <AllowanceBar key={calendar.data?.upcoming} calendar={calendar} count={plan?.lines.length ?? 0}
+              onEdit={() => setDialog("edit")} onBalance={saveBalance} busy={saving || refreshing} />
+          )}
+          {dialog === "edit" && (
+            <SquadEdit squad={saved} players={playersById} calendar={calendar} hasPlan={hasPlan}
+              busy={saving || refreshing} onClose={() => setDialog(null)} onBalance={saveBalance}
+              onSave={changes => persist(null, changes)} />
+          )}
+          {dialog === "apply" && (
+            <ApplyPlan plan={plan} bank={bank} calendar={calendar} onApply={persist}
+              busy={saving || refreshing} onClose={() => setDialog(null)} />
+          )}
           {planning && (
             <PlanBar plan={plan} scouting={active !== null}
               onClose={showSquad} onReview={closePicker}
@@ -437,6 +471,7 @@ function SquadForm({ catalog, squad }) {
             )}
             {planning && active === null && (
               <PlanReview plan={plan} bank={bank}
+                onApply={() => setDialog("apply")} busy={saving || refreshing}
                 onOpen={setActive} onUndo={toggleSale} onClear={setReplacement} />
             )}
             {active !== null && (
@@ -465,6 +500,7 @@ function SquadForm({ catalog, squad }) {
                   amounts={transfer?.amounts}
                   onPreview={setPreview}
                   onTransfer={saved && !dirty ? persist : null}
+                  calendar={calendar}
                   marketData={marketPrices}
                   saving={saving}
                   refreshing={refreshing}
