@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeftRight, Check, ChevronRight, List, Plus } from "lucide-react";
+import { ArrowUpRight, ArrowDownLeft, ArrowLeftRight, Check, ChevronRight, List, Plus, Undo2, X } from "lucide-react";
 import { priceLabel } from "./prices.js";
 import { clubName } from "./clubs.js";
 import { availabilityInfo } from "./scouting.js";
@@ -42,6 +42,10 @@ function PitchIcon() {
 
 export default function Pitch({
   picks,
+  plan,
+  onSale,
+  onClear,
+  planAction,
   players,
   active,
   onSelect,
@@ -69,20 +73,24 @@ export default function Pitch({
     const pick = picks[index];
     const player = players.get(pick.player);
     const name = player?.name ?? (pick.player ? `Player ${pick.player}` : "Add");
-    const current = prices[pick.player];
+    const line = plan?.lines.find(item => item.index === index);
+    const outgoing = line && !line.replacement;
+    const arrow = outgoing ? <ArrowUpRight aria-hidden="true" /> : <ArrowDownLeft aria-hidden="true" />;
+    const current = outgoing ? line.selling : prices[pick.player];
     const { warning, tone } = availabilityInfo(stats[pick.player]?.availability);
     const price = !pick.player ? slot.label : current == null ? "—" : priceLabel(current);
     const title = player
-      ? [player.full_name, clubName(player.club), "Current price " + priceLabel(current), warning].filter(Boolean).join(" · ")
+      ? [player.full_name, clubName(player.club), (outgoing ? "Outgoing, selling price " : line ? "Incoming, price " : "Current price ") + priceLabel(current), warning].filter(Boolean).join(" · ")
       : `Add ${slot.name}`;
-    return (
+    const action = outgoing ? "Undo sale of " : line ? "Remove replacement " : "Plan sale of ";
+    const shirt = (
       <button
-        key={slot.name}
         id={`squad-slot-${index}`}
         type="button"
         className={view === "pitch" ? "slot" : undefined}
         title={title}
         aria-label={`${slot.name}, ${title}`}
+        data-move={line ? outgoing ? "out" : "in" : undefined}
         aria-pressed={index === active}
         aria-controls={index === active ? "squad-picker" : undefined}
         disabled={disabled}
@@ -95,7 +103,7 @@ export default function Pitch({
               <b>{name}</b>
               <small>{price}</small>
             </span>
-            {active === index && (
+            {line ? <span className="mark">{arrow}</span> : active === index && (
               <span className="mark">
                 {preview ? <Check aria-hidden="true" /> : <ArrowLeftRight aria-hidden="true" />}
               </span>
@@ -107,10 +115,22 @@ export default function Pitch({
             <span>{player?.club}</span>
             <span>{slot.label}</span>
             <b>{pick.player ? price : "—"}</b>
-            <ChevronRight aria-hidden="true" />
+            {line ? arrow : <ChevronRight aria-hidden="true" />}
           </>
         )}
       </button>
+    );
+    return (
+      <div key={slot.name} className={view === "pitch" ? "kit-slot" : "list-slot"}>
+        {shirt}
+        {onSale && player && (
+          <button type="button" className="kit-action" disabled={disabled}
+            aria-label={action + player.full_name} title={action + name}
+            onClick={() => line?.replacement ? onClear(index) : onSale(index)}>
+            {outgoing ? <Undo2 aria-hidden="true" /> : <X aria-hidden="true" />}
+          </button>
+        )}
+      </div>
     );
   }
 
@@ -118,9 +138,10 @@ export default function Pitch({
     <section className="squad" data-preview={preview || undefined} aria-label="Squad">
       <div className="section-head">
         <div className="headtitle">
-          <h2>{preview ? "After transfer" : "Your squad"}</h2>
-          <span className="price-hint">Current price</span>
+          <h2>{plan ? "Planned squad" : preview ? "After transfer" : "Your squad"}</h2>
+          {!plan && !planAction && <span className="price-hint">Current price</span>}
         </div>
+        {planAction}
         <Segment
           label="Squad view"
           value={view}
@@ -158,7 +179,9 @@ export default function Pitch({
         </div>
       )}
       <div className="ledger">
-        {count === slots.length ? (
+        {plan ? (
+          <span>Sales<b>{priceLabel(plan.sales)}</b></span>
+        ) : count === slots.length ? (
           <span>
             Squad value<b>{priceLabel(currentValue)}</b>
           </span>
@@ -171,7 +194,8 @@ export default function Pitch({
           </span>
         )}
         <span>
-          In the bank<b>{bank == null ? (preview ? "—" : "Not set") : priceLabel(bank)}</b>
+          {plan ? <>Purchases<b>{priceLabel(plan.costs)}</b></> :
+            <>In the bank<b>{bank == null ? (preview ? "—" : "Not set") : priceLabel(bank)}</b></>}
         </span>
       </div>
     </section>

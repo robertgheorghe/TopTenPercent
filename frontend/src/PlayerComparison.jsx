@@ -102,6 +102,7 @@ export default function PlayerComparison({
   marketData,
   onBack,
   onChoose,
+  planning,
   budget,
   sellingPrice,
   restriction,
@@ -176,7 +177,7 @@ export default function PlayerComparison({
       </div>
       <div className="versus">
         <div>
-          <small>Max price</small>
+          <small>{planning ? "Shared budget" : "Max price"}</small>
           <b>{priceLabel(budget)}</b>
         </div>
         {players.map((player, index) => (
@@ -387,12 +388,12 @@ export default function PlayerComparison({
       </div>
       <div className="settle">
         <div>
-          <small>{after < 0 ? "Over budget by" : "Bank after transfer"}</small>
+          <small>{after < 0 ? "Over budget by" : planning ? "Remaining budget" : "Bank after transfer"}</small>
           <b className={after < 0 ? "debt" : undefined}>{priceLabel(after < 0 ? -after : after)}</b>
         </div>
         {onChoose ? (
-          <Button onClick={onChoose} disabled={busy || !data}>
-            Preview transfer <ArrowRight data-icon="inline-end" />
+          <Button onClick={onChoose} disabled={busy || (!data && !planning)}>
+            {planning ? "Add to plan" : "Preview transfer"} <ArrowRight data-icon="inline-end" />
           </Button>
         ) : (
           <>

@@ -60,6 +60,8 @@ export default function SquadPicker({
   amounts,
   onPreview,
   onTransfer,
+  plan,
+  onAdd,
   saving,
   refreshing,
   visible,
@@ -93,7 +95,7 @@ export default function SquadPicker({
   const editing = entry?.mode === "price";
   const affordableOnly = scouting && !showAll;
   const pool = candidates(players, owned, slot.position);
-  const remaining = owned.filter((player) => player.id !== current?.player.id);
+  const remaining = plan?.remaining ?? owned.filter((player) => player.id !== current?.player.id);
   const restriction = (player) => clubRestriction(player, remaining);
   const transferRestriction = candidate && restriction(candidate);
   const results = shortlist(pool, marketData, {
@@ -303,7 +305,8 @@ export default function SquadPicker({
           currentPrice={currentPrice}
           sellingPrice={sellingPrice}
           budget={budget}
-          budgetStatus={budgetStatus}
+          plan={plan}
+          budgetStatus={plan && budget == null ? "Missing prices. Use Show all to browse." : budgetStatus}
           onEdit={() => choose(current.player, "price")}
           onCorrect={() => correct(true)}
           closeButton={closeButton}
@@ -386,8 +389,9 @@ export default function SquadPicker({
           restriction={transferRestriction}
           busy={busy}
           onBack={() => returnToList(candidate.id)}
+          planning={!!plan}
           onChoose={
-            onTransfer
+            plan ? () => onAdd(candidate) : onTransfer
               ? () =>
                   onPreview({
                     incoming: candidate.id,
@@ -483,6 +487,7 @@ export default function SquadPicker({
             restriction={scouting ? restriction : undefined}
             onSort={sortBy}
             onOpen={openResult}
+            onAdd={onAdd}
             onInfo={scouting ? (player) => setDetailId(player.id) : undefined}
             onMove={move}
             list={resultList}

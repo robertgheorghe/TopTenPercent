@@ -19,7 +19,7 @@ export function amountError(value, minimum) {
 }
 
 export function priceLabel(amount) {
-  return amount == null ? "Unavailable" : `£${toMillions(amount)}m`;
+  return amount == null ? "Unavailable" : `${amount < 0 ? "−" : ""}£${toMillions(Math.abs(amount))}m`;
 }
 
 export function valuation(picks, prices, bank) {

@@ -7,6 +7,7 @@ import {
   shortlist, shortlistWindow, reviewAmounts, transferPreview, sameRevision,
 } from "../src/scouting.js";
 import { amountError, toMillions, toTenths, valuation } from "../src/prices.js";
+import { planBalance, projectPlan, restorePlan } from "../src/plan.js";
 
 const players = currentPlayers(["ARS", "ARS", "ARS", "EVE", "ARS", "FUL", "MCI", "BOU", "LIV"]
   .map((club, index) => ({
@@ -14,6 +15,53 @@ const players = currentPlayers(["ARS", "ARS", "ARS", "EVE", "ARS", "FUL", "MCI",
     full_name: index === 4 ? "René" : "Sample player", club, position: index === 8 ? 2 : 3,
   })));
 const owned = players.slice(0, 4);
+const catalog = new Map(players.map(p => [String(p.id), p]));
+const planRows = [1, 2, 3, 4, 9].map((id, index) => ({
+  index, player: String(id), selling: id === 9 ? 60 : 65,
+}));
+const planPrices = { 5: 85, 6: 85, 7: 86, 10: 42 };
+const planPlayers = new Map(catalog).set("10", { ...players[8], id: 10 });
+
+test("pooled sales fund either position first, with no minimum reserve", () => {
+  const draft = { 4: null, 9: null };
+  const project = moves => projectPlan(moves, planRows, planPlayers, planPrices, 2);
+  assert.equal(project(draft).budget, 127);
+  assert.equal(project({ ...draft, 4: "6" }).available, 42);
+  assert.equal(project({ ...draft, 9: "10" }).available, 85);
+  assert.equal(project({ 4: "6", 9: "10" }).available, 0);
+  assert.equal(planBalance(project({ 4: "7", 9: "10" }).available), "£0.1m over");
+  assert.equal(project({ 4: "6" }).available, -18);
+  assert.deepEqual(draft, { 4: null, 9: null });
+});
+
+test("editing releases the previous buy and checks clubs after all sales", () => {
+  const plan = projectPlan({ 4: "5", 9: "10" }, planRows, planPlayers, planPrices, 2, 3);
+  assert.equal(plan.budget, 85);
+  assert.deepEqual(plan.excess, ["Arsenal"]);
+  assert.deepEqual(plan.remaining.map(player => player.id), [1, 2, 3, 10]);
+  const reduced = projectPlan({ 1: null, 4: "5", 9: "10" }, planRows, planPlayers, planPrices, 2);
+  assert.deepEqual(reduced.excess, []);
+  assert.deepEqual(candidates(players, [...owned, ...reduced.incoming], 3).map(p => p.id), [6, 7, 8]);
+});
+
+test("reprice the draft and keep missing prices distinct from zero", () => {
+  const moves = { 4: "6", 9: "10" };
+  assert.equal(projectPlan(moves, planRows, planPlayers, { ...planPrices, 6: 84 }, 2).available, 1);
+  const missing = projectPlan(moves, planRows, planPlayers, { 10: 42 }, 2, 3);
+  assert.equal(missing.available, null);
+  assert.equal(missing.budget, 85);
+  assert.equal(projectPlan({ 4: null }, [{ player: "4", selling: null }], planPlayers, {}, 0).budget, null);
+});
+
+test("restore only valid moves for the saved squad revision", () => {
+  const squad = { revision: 3, picks: owned.map(p => ({ player_id: p.id })) };
+  const restore = (moves, revision = 3) => restorePlan(JSON.stringify({ revision, moves }), squad, catalog);
+  assert.deepEqual(restore({ 1: null, 2: "5" }), { 1: null, 2: "5" });
+  assert.deepEqual(restore({ 1: null }, 2), {});
+  for (const invalid of [{ 5: null }, { 2: "1" }, { 1: "5", 2: "5" }, { 1: "9" }, { 1: "99" }]) {
+    assert.deepEqual(restore(invalid), {});
+  }
+});
 const ids = list => list.map(player => player.id);
 const market = {
   prices: { 5: 55, 6: 57, 7: 56 },

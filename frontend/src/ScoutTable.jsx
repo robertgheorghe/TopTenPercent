@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronRight, Info, TriangleAlert } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, Info, Plus, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 import Shirt from "./Shirt.jsx";
@@ -100,6 +100,7 @@ export default function ScoutTable({
   onSort,
   onOpen,
   onInfo,
+  onAdd,
   onMove,
   list,
   scroll,
@@ -158,6 +159,13 @@ export default function ScoutTable({
                 }}
               >
                 <Info aria-hidden="true" />
+              </button>
+            )}
+            {onAdd && !fixed && (
+              <button className="plan-add" type="button" title="Add to plan"
+                aria-label={"Add " + player.full_name + " to plan"}
+                onClick={event => { event.stopPropagation(); onAdd(player); }}>
+                <Plus size={18} aria-hidden="true" />
               </button>
             )}
             {fixed ? (

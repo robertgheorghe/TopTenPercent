@@ -1,4 +1,6 @@
 import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { PlanBar, PlanReview } from "./TransferPlan.jsx";
+import { projectPlan, restorePlan } from "./plan.js";
 import SquadPicker, { mobilePicker } from "./SquadPicker.jsx";
 import { amountError, toMillions, toTenths } from "./prices.js";
 import { clubCounts, currentPlayers, transferPreview } from "./scouting.js";
@@ -82,8 +84,25 @@ function SquadForm({ catalog, squad }) {
   ];
   const bank = draft.bank === "" ? null : toTenths(draft.bank);
   const values = squadValues(draft.picks, marketPrices.prices, bank);
+  const storageKey = "toptenpercent.plan." + catalog.season;
+  const [moves, setMoves] = useState(() => {
+    try {
+      return restorePlan(localStorage.getItem(storageKey), squad, playersById);
+    } catch {
+      return {};
+    }
+  });
+  const hasPlan = Object.keys(moves).length > 0;
+  const [planning, setPlanning] = useState(hasPlan);
+  const [storageWarning, setStorageWarning] = useState(false);
+  const plan = planning ? projectPlan(moves, values.rows, playersById, marketPrices.prices, bank, active) : null;
+  // Browsing a retained player includes their sale only in Scout until a replacement is chosen.
+  const scoutPlan = plan && activePick && !Object.hasOwn(moves, activePick.player)
+    ? projectPlan({ ...moves, [activePick.player]: null }, values.rows, playersById, marketPrices.prices, bank, active)
+    : plan;
   const transfer = preview && transferPreview(draft.picks, active, bank, preview);
-  const pitchPicks = transfer?.picks ?? draft.picks;
+  const pitchPicks = plan ? draft.picks.map(pick => moves[pick.player]
+    ? { player: moves[pick.player] } : pick) : transfer?.picks ?? draft.picks;
   const pitchValues = transfer ? squadValues(pitchPicks, marketPrices.prices, transfer.bank) : values;
   const nextOpen = draft.picks.findIndex((pick) => !pick.player);
   const season = `${catalog.season}/${String(catalog.season + 1).slice(-2)}`;
@@ -115,6 +134,41 @@ function SquadForm({ catalog, squad }) {
       restoreBankFocus.current = false;
     }
   }, [editingBank]);
+
+  function saveMoves(next) {
+    setMoves(next);
+    try {
+      if (Object.keys(next).length) {
+        localStorage.setItem(storageKey, JSON.stringify({ revision: saved.revision, moves: next }));
+      } else {
+        localStorage.removeItem(storageKey);
+      }
+      setStorageWarning(false);
+    } catch {
+      setStorageWarning(true);
+    }
+  }
+
+  function toggleSale(index) {
+    const next = { ...moves };
+    const id = draft.picks[index].player;
+    if (!Object.hasOwn(next, id)) next[id] = null;
+    else if (planning) delete next[id];
+    setPlanning(Object.keys(next).length > 0);
+    setNotice("");
+    setActive(null);
+    saveMoves(next);
+  }
+
+  function setReplacement(index, player) {
+    setActive(null);
+    saveMoves({ ...moves, [draft.picks[index].player]: player ? String(player.id) : null });
+  }
+
+  function showSquad() {
+    setPlanning(false);
+    setActive(null);
+  }
 
   function update(nextDraft) {
     setPreview(null);
@@ -168,6 +222,9 @@ function SquadForm({ catalog, squad }) {
   }
 
   async function persist(move) {
+    if (hasPlan && !window.confirm("Saving squad changes will clear your transfer plan. Continue?")) {
+      throw { detail: "Save cancelled. Your plan is unchanged." };
+    }
     setSaving(true);
     setNotice("");
     setError("");
@@ -189,6 +246,7 @@ function SquadForm({ catalog, squad }) {
         },
       });
       setPreview(null);
+      if (hasPlan) saveMoves({});
       setSaved(data);
       setCheckLineup(Boolean(move));
       setDraft(draftFrom(data));
@@ -252,6 +310,7 @@ function SquadForm({ catalog, squad }) {
   }
 
   function openTransfersFor(index) {
+    showSquad();
     setTab("transfers");
     selectSlot(index, false);
     if (!window.matchMedia(mobilePicker).matches) {
@@ -324,7 +383,18 @@ function SquadForm({ catalog, squad }) {
               onReview={() => navigate("current-squad")}
             />
           )}
-          {excess.length > 0 && (
+          {storageWarning && <p role="alert">Browser storage unavailable. Draft changes may be lost on reload.</p>}
+          {planning && (
+            <PlanBar plan={plan} scouting={active !== null}
+              onClose={showSquad} onReview={closePicker}
+              onReset={() => {
+                if (window.confirm("Discard all planned moves?")) {
+                  saveMoves({});
+                  showSquad();
+                }
+              }} />
+          )}
+          {!planning && excess.length > 0 && (
             <div className="squad-warning">
               <p role="status">
                 More than three players at {excess.join(", ")}. Your next transfer must fix this.
@@ -365,6 +435,10 @@ function SquadForm({ catalog, squad }) {
                 )}
               </section>
             )}
+            {planning && active === null && (
+              <PlanReview plan={plan} bank={bank}
+                onOpen={setActive} onUndo={toggleSale} onClear={setReplacement} />
+            )}
             {active !== null && (
               <div className="squad-picker-home">
                 <SquadPicker
@@ -377,10 +451,16 @@ function SquadForm({ catalog, squad }) {
                     player: currentPlayer,
                     price: activePick.price,
                     ...replacementBudget(values.rows, active, bank),
+                    ...(scoutPlan && { budget: scoutPlan.budget }),
                   } : null}
                   bank={bank}
                   players={players}
-                  owned={owned}
+                  owned={plan ? [...owned, ...plan.incoming] : owned}
+                  plan={scoutPlan}
+                  onAdd={plan ? player => {
+                    setReplacement(active, player);
+                    closePicker();
+                  } : null}
                   preview={preview}
                   amounts={transfer?.amounts}
                   onPreview={setPreview}
@@ -395,6 +475,15 @@ function SquadForm({ catalog, squad }) {
             )}
             <Pitch
               picks={pitchPicks}
+              plan={plan}
+              onSale={saved && !dirty && !preview && !editingBank && !priceEditorKey ? toggleSale : null}
+              onClear={setReplacement}
+              planAction={hasPlan && !dirty && !planning && active === null && !editingBank && (
+                <Button className="plan-start" size="sm" disabled={saving || refreshing} onClick={() => {
+                  setPlanning(true);
+                  setNotice("");
+                }}>Resume plan</Button>
+              )}
               prices={marketPrices.prices}
               stats={marketPrices.stats}
               currentValue={pitchValues.current}
@@ -406,7 +495,7 @@ function SquadForm({ catalog, squad }) {
               bank={transfer ? transfer.bank : bank}
             />
           </div>
-          {!preview && (
+          {!planning && !preview && (
             <div className="management">
               <div className="squad-tools">
                 <strong role="status">
@@ -533,6 +622,7 @@ function SquadForm({ catalog, squad }) {
             preview || editingBank || saving || refreshing
               ? null
               : (index) => {
+                  showSquad();
                   setPriceEditorKey((key) => key + 1);
                   setActive(index);
                   setTab("transfers");

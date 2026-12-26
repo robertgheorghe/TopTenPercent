@@ -14,6 +14,7 @@ export default function ScoutHeader({
   sellingPrice,
   budget,
   onEdit,
+  plan,
   onCorrect,
   closeButton,
   close,
@@ -32,7 +33,11 @@ export default function ScoutHeader({
     action();
   }
   const player = current?.player;
-  const amounts = [
+  const amounts = plan ? [
+    ["Selling price", sellingPrice, "SP"],
+    ["Open slots", plan.lines.length - plan.incoming.length, null, String],
+    ["Shared budget", budget],
+  ] : [
     ["Selling price", sellingPrice, "SP"],
     ["In the bank", bank],
     ["Max price", budget],
@@ -76,13 +81,13 @@ export default function ScoutHeader({
               </span>
             </button>
             <div className="equation" aria-live="polite">
-              {amounts.map(([label, value], index) => (
+              {amounts.map(([label, value, , format = priceLabel], index) => (
                 <div key={label}>
-                  {index === 1 && <Plus aria-hidden="true" />}
-                  {index === 2 && <Equal aria-hidden="true" />}
+                  {!plan && index === 1 && <Plus aria-hidden="true" />}
+                  {!plan && index === 2 && <Equal aria-hidden="true" />}
                   <span>
                     {label}
-                    <b>{value == null ? <span aria-label="Unavailable">—</span> : priceLabel(value)}</b>
+                    <b>{value == null ? <span aria-label="Unavailable">—</span> : format(value)}</b>
                   </span>
                 </div>
               ))}
@@ -130,10 +135,10 @@ export default function ScoutHeader({
                     ["Purchase price", toTenths(current.price), "PP"],
                     ["Current price", currentPrice],
                     ...amounts,
-                  ].map(([name, amount, abbreviation]) => (
+                  ].map(([name, amount, abbreviation, format = priceLabel]) => (
                     <div key={name}>
                       <dt>{abbreviation ? `${name} (${abbreviation})` : name}</dt>
-                      <dd>{priceLabel(amount)}</dd>
+                      <dd>{format(amount)}</dd>
                     </div>
                   ))}
                 </dl>
@@ -144,7 +149,7 @@ export default function ScoutHeader({
               </>
             )}
             <div className="help-actions">
-              {!guide && (
+              {!guide && !plan && (
                 <>
                   <Button variant="outline" onClick={() => act(onEdit)}>
                     Edit purchase price

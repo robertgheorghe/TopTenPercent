@@ -41,6 +41,11 @@ Select a player to compare and preview replacements. Make the move in FPL
 first, then confirm the actual prices here to update your local squad, bank
 and history. The app never submits transfers to FPL.
 
+To pool sale prices, tap **×** at the top left of each outgoing shirt.
+Tap a faded shirt and use **+** in Scout or
+**Add to plan** in Compare. The draft stays in this browser. **View saved
+squad** returns to your real picks. Only single moves can be confirmed.
+
 In **Current squad**, save your lineup in **Pick Team** before each
 gameweek deadline. **Points** shows the latest locked gameweek.
 
