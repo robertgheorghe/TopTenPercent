@@ -95,8 +95,10 @@ export function shortlist(players, { prices, stats }, { query, affordableOnly, b
 // Row zero stays mounted as the keyboard target from search. Buffer both
 // sides of the visible page so arrow keys and the pager can focus neighbours.
 export function shortlistWindow(count, page) {
+  // Start with one screen. Add the keyboard buffer once the dialog has a measured height.
   const buffer = 6;
-  const { start, end } = page && page.start < count ? page : { start: 0, end: 12 };
+  if (!page || page.start >= count) return { first: Math.min(count, 1), after: Math.min(count, 11) };
+  const { start, end } = page;
   return {
     first: Math.min(count, Math.max(1, start - buffer)),
     after: Math.min(count, end + buffer),

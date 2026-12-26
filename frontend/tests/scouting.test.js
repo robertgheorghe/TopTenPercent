@@ -1,4 +1,4 @@
-import { correctPick, playerValues, sortedValues, squadValue, squadValues } from "../src/values.js";
+import { correctPick, playerValues, replacementBudget, sortedValues, squadValue, squadValues } from "../src/values.js";
 import { chartScale, pointDifference, weekLabel } from "../src/comparison.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -31,12 +31,12 @@ const search = options => ids(shortlist(pool, market, {
 
 test("shortlist keeps the first player separate and covers every page and its keyboard neighbours", () => {
   const count = 298;
-  assert.ok(shortlistWindow(count, null).after < 25);
+  assert.deepEqual(shortlistWindow(count, null), { first: 1, after: 11 });
   for (let start = 0; start <= count - 10; start++) {
     const end = start + 10;
     const { first, after } = shortlistWindow(count, { start, end });
-    assert.ok(first >= 1 && first <= Math.max(1, start - 1));
-    assert.ok(after <= count && after >= Math.min(count, end + 1));
+    assert.ok(first >= 1 && first <= Math.max(1, start - 4));
+    assert.ok(after <= count && after >= Math.min(count, end + 4));
     assert.ok(after - first < 25);
   }
 });
@@ -158,6 +158,21 @@ test("squad valuation rounds gains down, takes losses and avoids partial totals"
   assert.deepEqual(valuation(picks, prices, 4), { sales: [52, 53, 47], total: 152, combined: 156 });
   assert.equal(valuation(picks, prices, null).combined, null);
   assert.deepEqual(valuation(picks, { 1: 55 }, 0), { sales: [52, null, null], total: null, combined: null });
+});
+
+test("replacement budgets reuse the selected slot's valuation after edits and refreshes", () => {
+  const picks = [{ player: "", price: "" }, { player: "1", price: "5.0" }, { player: "2", price: "5.4" }];
+  const { rows } = squadValues(picks, { 1: 55, 2: 47 }, 4);
+  assert.deepEqual(replacementBudget(rows, 0, 4), { sellingPrice: null, budget: null });
+  assert.deepEqual(replacementBudget(rows, 1, 4), { sellingPrice: 52, budget: 56 });
+  assert.deepEqual(replacementBudget(rows, 2, 0), { sellingPrice: 47, budget: 47 });
+  assert.deepEqual(replacementBudget(rows, 1, null), { sellingPrice: 52, budget: null });
+  const refreshed = squadValues(picks, { 1: 56 }, 4);
+  assert.deepEqual(replacementBudget(refreshed.rows, 1, 4), { sellingPrice: 53, budget: 57 });
+  assert.deepEqual(replacementBudget(refreshed.rows, 2, 4), { sellingPrice: null, budget: null });
+  const edited = correctPick({ picks }, 1, { price: "5.4" });
+  assert.deepEqual(replacementBudget(squadValues(edited.picks, { 1: 56 }, 4).rows, 1, 4),
+    { sellingPrice: 55, budget: 59 });
 });
 
 test("completed move allows both actual prices even without a market", () => {

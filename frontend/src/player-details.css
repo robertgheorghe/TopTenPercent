@@ -23,10 +23,14 @@ body:has(.player-details:modal) { overflow: hidden; }
 .player-with-info { display: flex; align-items: center; min-width: 0; }
 .player-with-info > :last-child { min-width: 0; flex: 1; }
 .results .has-player-info .player-info-button {
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
   width: 44px;
   height: 44px;
   color: var(--color-secondary-foreground);
 }
+.player-info-button:hover { background: var(--color-muted); }
 .player-with-info .keeper { overflow: hidden; }
 .player-with-info .keeper b { overflow: hidden; text-overflow: ellipsis; }
 .player-details-identity {

@@ -1,4 +1,4 @@
-import { Activity, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import SquadPicker, { mobilePicker } from "./SquadPicker.jsx";
 import { amountError, toMillions, toTenths } from "./prices.js";
 import { clubCounts, currentPlayers, transferPreview } from "./scouting.js";
@@ -6,7 +6,7 @@ import { requestJSON } from "./api.js";
 import useSnapshot from "./useSnapshot.js";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { correctPick, squadValues } from "./values.js";
+import { correctPick, replacementBudget, squadValues } from "./values.js";
 import SquadDetails from "./SquadDetails.jsx";
 
 import WorkspaceHeader from "./WorkspaceHeader.jsx";
@@ -65,8 +65,11 @@ function SquadForm({ catalog, squad }) {
   const bankInput = useRef(null);
   const restoreBankFocus = useRef(false);
   const editingBank = bankEdit !== null;
-  const players = currentPlayers(marketPrices.players ?? catalog.players, marketPrices.teams);
-  const playersById = new Map(players.map((player) => [String(player.id), player]));
+  const players = useMemo(
+    () => currentPlayers(marketPrices.players ?? catalog.players, marketPrices.teams),
+    [marketPrices, catalog.players],
+  );
+  const playersById = useMemo(() => new Map(players.map(player => [String(player.id), player])), [players]);
   const chosen = new Set(draft.picks.filter((pick) => pick.player).map((pick) => pick.player));
   const activePick = active === null ? null : draft.picks[active];
   const currentPlayer = activePick && playersById.get(activePick.player);
@@ -370,7 +373,11 @@ function SquadForm({ catalog, squad }) {
                   visible={tab === "transfers"}
                   season={catalog.season}
                   slot={slots[active]}
-                  current={currentPlayer ? { player: currentPlayer, price: activePick.price } : null}
+                  current={currentPlayer ? {
+                    player: currentPlayer,
+                    price: activePick.price,
+                    ...replacementBudget(values.rows, active, bank),
+                  } : null}
                   bank={bank}
                   players={players}
                   owned={owned}

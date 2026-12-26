@@ -20,7 +20,6 @@ export default function ScoutHeader({
   busy,
   title,
   budgetStatus,
-  retry,
 }) {
   const [guide, setGuide] = useState(false);
   const popup = useRef(null);
@@ -92,11 +91,6 @@ export default function ScoutHeader({
           {budgetStatus && (
             <p className="data-note" role="status">
               {budgetStatus}
-              {retry && (
-                <Button variant="outline" size="sm" onClick={retry}>
-                  Retry budget
-                </Button>
-              )}
             </p>
           )}
           <dialog

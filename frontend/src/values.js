@@ -6,6 +6,12 @@ export function squadValues(picks, prices, bank) {
   return { rows, size: picks.length, current: squadValue(rows, picks.length) };
 }
 
+// Valuation rows omit empty slots, so match the original pitch index.
+export function replacementBudget(rows, index, bank) {
+  const sellingPrice = rows.find(row => row.index === index)?.selling ?? null;
+  return { sellingPrice, budget: sellingPrice == null || bank == null ? null : sellingPrice + bank };
+}
+
 export function playerValues(picks, market, sales) {
   return picks.flatMap(({ player, price }, index) => {
     if (!player) return [];

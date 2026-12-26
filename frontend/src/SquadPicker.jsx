@@ -4,7 +4,6 @@ import PlayerDetails from "./PlayerDetails.jsx";
 import { amountError, priceLabel, toMillions, toTenths } from "./prices.js";
 import { candidates, clubRestriction, emptyReason, shortlist } from "./scouting.js";
 import TransferReview from "./TransferReview.jsx";
-import useReplacementBudget from "./useReplacementBudget.js";
 
 import { Search, X } from "lucide-react";
 import Shirt from "./Shirt.jsx";
@@ -17,8 +16,7 @@ import ScoutHeader from "./ScoutHeader.jsx";
 
 export const mobilePicker = "(max-width: 960px)";
 
-function NoResults({ reason, over, showAll, clear, query, loading }) {
-  if (loading) return null;
+function NoResults({ reason, over, showAll, clear, query }) {
   const message = {
     budget: over == null ? "Affordability unavailable" : "No matches in budget",
     missing: "No matching players",
@@ -91,13 +89,7 @@ export default function SquadPicker({
   const resultList = useRef(null);
   const { prices: marketPrices, stats } = marketData;
   const currentPrice = current ? marketPrices[current.player.id] : null;
-  const {
-    sellingPrice,
-    budget,
-    loading,
-    error: budgetError,
-    retry,
-  } = useReplacementBudget(current ? toTenths(current.price) : null, currentPrice, bank);
+  const { sellingPrice, budget } = current ?? {};
   const editing = entry?.mode === "price";
   const affordableOnly = scouting && !showAll;
   const pool = candidates(players, owned, slot.position);
@@ -265,9 +257,7 @@ export default function SquadPicker({
   const selected = entry && players.find((player) => player.id === entry.id);
 
   let budgetStatus = "";
-  if (loading) budgetStatus = "Calculating budget…";
-  else if (budgetError) budgetStatus = "Couldn’t calculate the budget.";
-  else if (current && currentPrice == null) {
+  if (current && currentPrice == null) {
     budgetStatus = "Use Refresh from the pitch to check this player’s current price.";
   } else if (current && bank == null) budgetStatus = "Set the bank balance from the pitch.";
 
@@ -314,7 +304,6 @@ export default function SquadPicker({
           sellingPrice={sellingPrice}
           budget={budget}
           budgetStatus={budgetStatus}
-          retry={budgetError ? retry : null}
           onEdit={() => choose(current.player, "price")}
           onCorrect={() => correct(true)}
           closeButton={closeButton}
@@ -395,7 +384,7 @@ export default function SquadPicker({
           sellingPrice={sellingPrice}
           budget={budget}
           restriction={transferRestriction}
-          busy={busy || loading}
+          busy={busy}
           onBack={() => returnToList(candidate.id)}
           onChoose={
             onTransfer
@@ -505,7 +494,6 @@ export default function SquadPicker({
                 {...emptyReason(players, pool, slot.position, query, marketPrices, budget)}
                 query={query}
                 clear={clear}
-                loading={affordableOnly && loading}
                 showAll={() => {
                   resetList();
                   setShowAll(true);

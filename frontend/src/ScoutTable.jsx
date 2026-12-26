@@ -45,12 +45,12 @@ function usePage(list, count, scroll, visible) {
     const box = list.current;
     if (!visible || !count || !box) return;
     let height, room;
-    function update() {
+    function update(top) {
       if (!height || room <= 0) return;
-      const start = Math.ceil((box.scrollTop - 1) / height);
-      const end = Math.min(count, Math.floor((box.scrollTop + room + 1) / height));
-      const before = box.scrollTop > 1;
-      const more = box.scrollHeight - box.clientHeight > box.scrollTop + 1;
+      const start = Math.ceil((top - 1) / height);
+      const end = Math.min(count, Math.floor((top + room + 1) / height));
+      const before = top > 1;
+      const more = count * height - room > top + 1;
       setPage(previous =>
         previous?.start === start && previous.end === end && previous.before === before && previous.more === more
           ? previous
@@ -63,15 +63,18 @@ function usePage(list, count, scroll, visible) {
       room = box.clientHeight - firstRow.offsetTop;
       const rows = Math.max(1, Math.min(Math.floor(room / 48), Math.round(room / 52)));
       // Use exact fractions of a pixel so hundreds of skipped rows don't accumulate rounding errors.
-      box.style.setProperty("--row", Math.max(48, Math.floor((room / rows) * 16) / 16) + "px");
-      height = firstRow.getBoundingClientRect().height;
-      box.scrollTop = scroll.current;
-      update();
+      height = Math.max(48, Math.floor((room / rows) * 16) / 16);
+      box.style.setProperty("--row", height + "px");
+      if (scroll.current) {
+        box.scrollTop = scroll.current;
+        scroll.current = box.scrollTop;
+      }
+      update(scroll.current);
     }
     function onScroll() {
       if (!box.clientHeight) return;
       scroll.current = box.scrollTop;
-      update();
+      update(scroll.current);
     }
     fit();
     const observer = new ResizeObserver(fit);
@@ -142,11 +145,10 @@ export default function ScoutTable({
         <TableHead scope="row">
           <div className={onInfo ? "player-with-info" : undefined}>
             {onInfo && (
-              <Button
+              <button
                 id={`player-info-${player.id}`}
                 className="player-info-button"
-                variant="ghost"
-                size="icon"
+                type="button"
                 aria-haspopup="dialog"
                 aria-label={`View ${player.full_name} details`}
                 title="Player details"
@@ -156,7 +158,7 @@ export default function ScoutTable({
                 }}
               >
                 <Info aria-hidden="true" />
-              </Button>
+              </button>
             )}
             {fixed ? (
               <span>
