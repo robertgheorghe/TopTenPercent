@@ -3,6 +3,21 @@ export function matchState(match) {
   return match.started ? "live" : "upcoming";
 }
 
+export function lineupProgress(starters, results) {
+  const counts = { finished: 0, live: 0, upcoming: 0, blank: 0, unknown: 0 };
+  for (const id of starters) {
+    const result = results[id];
+    const states = result?.matches.map(matchState) ?? [];
+    // Count a double once. Between matches the player still has a fixture to come.
+    if (states.includes("live")) counts.live++;
+    else if (states.includes("upcoming")) counts.upcoming++;
+    else if (states.length) counts.finished++;
+    else if (result?.blank) counts.blank++;
+    else counts.unknown++;
+  }
+  return counts;
+}
+
 export function opponentLabel(match) {
   return match.opponent ? "vs " + match.opponent : match.home + " v " + match.away;
 }

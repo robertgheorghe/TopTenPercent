@@ -141,13 +141,39 @@ def lineup(request, season):
         return Response({"detail": "Couldn’t verify the FPL deadline or fixtures. Try again."}, status=502)
 
 
-@api_view(["GET"])
+@transaction.atomic
+def save_transfer_hit(data, season, events):
+    if not isinstance(data, dict) or any(type(data.get(key)) is not int
+                                         for key in ("gameweek", "previous_hit", "transfer_hit")):
+        return Response({"detail": "Refresh points before adjusting transfer hits."}, status=400)
+    previous, hit = data["previous_hit"], data["transfer_hit"]
+    if (not 0 <= previous <= 2_147_483_647 or not 0 <= hit <= 2_147_483_647
+            or hit % 4 or (hit != 0 and abs(hit - previous) != 4)):
+        return Response({"detail": "Adjust hits by four points or clear them."}, status=400)
+
+    catalog = current_catalog(season, lock=True)
+    _, event = gameweek_window(events, timezone.now())
+    if not catalog or not event or event["id"] != data["gameweek"]:
+        return Response({"detail": "The active gameweek changed. Refresh points."}, status=409)
+    # A hit belongs to the locked lineup, independent of later squad revisions and estimates.
+    updated = GameweekLineup.objects.filter(
+        squad_id=catalog.pk, gameweek=event["id"], transfer_hit=previous,
+    ).update(transfer_hit=hit)
+    if not updated:
+        return Response({"detail": "The lineup or transfer hit changed. Refresh points."}, status=409)
+    return Response({"gameweek": event["id"], "transfer_hit": hit})
+
+
+@api_view(["GET", "PATCH"])
+@parser_classes([JSONParser])
 def points(request, season):
     catalog = current_catalog(season)
     if catalog is None:
         return Response({"detail": "The active season changed. Reload the page."}, status=409)
     try:
         bootstrap, events = calendar(season)
+        if request.method == "PATCH":
+            return save_transfer_hit(request.data, season, events)
         _, event = gameweek_window(events, timezone.now())
         if event is None:
             return Response({"gameweek": None, "lineup": None})
@@ -167,6 +193,7 @@ def points(request, season):
         positions = {player["id"]: player["position"] for player in catalog.players}
         return Response({
             "gameweek": gw, "lineup": record.picks, "results": results,
+            "transfer_hit": record.transfer_hit,
             "status": "final" if final else "provisional" if started else "awaiting",
             "score": lineup_points(record.picks, positions, results, final),
         })

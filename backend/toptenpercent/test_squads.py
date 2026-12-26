@@ -8,7 +8,7 @@ from django.core.management import call_command, CommandError
 from rest_framework.test import APITestCase
 
 from fpl.fetch import BASE
-from .models import CompletedTransfer, PlayerCatalog, Squad
+from .models import CompletedTransfer, GameweekLineup, PlayerCatalog, Squad
 
 
 def official_snapshot():
@@ -158,6 +158,58 @@ class SquadSetupTests(APITestCase):
         self.assertIn(15, points["lineup"]["starters"])
         self.assertEqual(points["score"]["substitutions"], [{"out": 3, "in": 6}, {"out": 13, "in": 7}])
         self.assertEqual(points["score"]["captain"], 8)
+
+    @patch("toptenpercent.lineups.timezone.now")
+    @patch("toptenpercent.lineups.official")
+    def test_manual_hits_are_scoped_to_latest_locked_lineup(self, official, now):
+        snapshot = official_snapshot()
+        self.import_catalog(snapshot)
+        saved = self.client.put(self.url, self.valid_squad(), format="json").json()
+        bootstrap = snapshot["observations"]["bootstrap-static/"]["payload"]
+        fetch = official_refresh(official_snapshot()["observations"]["bootstrap-static/"])
+        official.side_effect = lambda season, path, ttl: (
+            bootstrap if path == "bootstrap-static/" else fetch(path, timeout=5)["payload"]
+        )
+        now.return_value = datetime.fromisoformat("2026-08-21T17:30:00Z")
+        url = self.url + "lineup/2026/points/"
+
+        def change(previous, hit, gw=1):
+            return self.client.patch(url, {"gameweek": gw, "previous_hit": previous, "transfer_hit": hit},
+                                     format="json")
+
+        self.assertEqual(change(0, 4).status_code, 409)
+        picks = {"starters": [1, 3, 4, 5, 8, 9, 10, 11, 13, 14, 15],
+                 "bench": [2, 6, 7, 12], "captain": 1, "vice": 8}
+        first, second = [GameweekLineup.objects.create(squad_id=2026, gameweek=gw, picks=picks)
+                         for gw in (1, 2)]
+        initial = self.client.get(url).json()
+        self.assertEqual(initial["transfer_hit"], 0)
+        for invalid in (-4, 1, 8, None, False, "4", 4.0, 2**31):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(change(0, invalid).status_code, 400)
+        self.assertEqual(change(False, 4).status_code, 400)
+        self.assertEqual(change(0, 4, True).status_code, 400)
+        self.assertEqual(change(0, 4, 2).status_code, 409)
+        self.assertEqual(change(0, 4).status_code, 200)
+        self.assertEqual(change(0, 4).status_code, 409)
+        self.assertEqual(change(4, 8).json()["transfer_hit"], 8)
+        self.assertEqual(self.client.get(url).json(), {**initial, "transfer_hit": 8})
+        self.assertEqual(change(8, 4).status_code, 200)
+        self.assertEqual(change(4, 8).status_code, 200)
+        self.assertEqual(change(8, 0).status_code, 200)
+        self.assertEqual(self.client.get(url).json(), initial)
+        bootstrap["events"][0].update(finished=True, data_checked=True)
+        self.assertEqual(change(0, 4).status_code, 200)
+        self.assertEqual(self.client.get(url).json()["transfer_hit"], 4)
+        self.assertEqual(self.client.get(self.url).json()["squad"], saved)
+        now.return_value = datetime.fromisoformat("2026-08-22T17:30:00Z")
+        self.assertEqual(change(4, 0).status_code, 409)
+        self.assertEqual(self.client.get(url).json()["transfer_hit"], 0)
+        self.assertEqual(change(0, 4, 2).status_code, 200)
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual((first.transfer_hit, first.picks, first.revision), (4, picks, 1))
+        self.assertEqual((second.transfer_hit, second.picks), (4, picks))
 
     def test_import_save_reopen_edit_and_reimport(self):
         self.assertEqual(self.client.get(self.url).json(), {"catalog": None, "squad": None})

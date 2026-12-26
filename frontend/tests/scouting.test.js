@@ -8,7 +8,24 @@ import {
 } from "../src/scouting.js";
 import { amountError, toMillions, toTenths, valuation } from "../src/prices.js";
 import { actualPlan, historyBatches, planBalance, projectPlan, restorePlan, transferImpact } from "../src/plan.js";
-import { pointsLabel } from "../src/points.js";
+import { lineupProgress, pointsLabel } from "../src/points.js";
+
+test("XI progress counts each starter once by fixture, independent of points and minutes", () => {
+  const ft = { finished: true }, live = { started: true }, next = { started: false };
+  const results = {
+    1: { matches: [ft, next] },
+    2: { matches: [live, next], minutes: 0 },
+    3: { matches: [ft, { started: true, finished_provisional: true }], participated: false },
+    4: { matches: [next, next], points: null },
+    5: { matches: [], blank: true },
+    6: { matches: [], blank: false },
+    7: { matches: [live] },
+  };
+  assert.deepEqual(lineupProgress([1, 2, 3, 4, 5, 6], results),
+    { finished: 1, live: 1, upcoming: 2, blank: 1, unknown: 1 });
+  assert.deepEqual(lineupProgress([3, 7], results),
+    { finished: 1, live: 1, upcoming: 0, blank: 0, unknown: 0 });
+});
 
 test("Points uses match status independently of minutes and doubles only known scores", () => {
   const match = { opponent: "ARS", started: false, finished: false };

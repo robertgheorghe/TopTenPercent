@@ -53,6 +53,10 @@ transfers to FPL.
 
 In **Current squad**, save your lineup in **Pick Team** before each
 gameweek deadline. **Points** shows the latest locked gameweek.
+Each small shirt counts one starter. Purple means finished, green means
+live and gold means still to play. Open **Hits** to record a deduction
+with **−4**, undo one with **+4** or **Clear hits**. Hits save for that
+gameweek and leave the lineup and bench scores unchanged.
 
 ## Development
 

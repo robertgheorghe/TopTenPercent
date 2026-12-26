@@ -44,6 +44,7 @@ class GameweekLineup(models.Model):
     gameweek = models.PositiveSmallIntegerField()
     picks = models.JSONField()
     revision = models.PositiveIntegerField(default=1)
+    transfer_hit = models.PositiveIntegerField(default=0)
 
     class Meta:
         constraints = [

@@ -1,11 +1,12 @@
 import { Activity, useEffect, useRef, useState } from "react";
-import { ArrowLeftRight, CalendarDays, RefreshCw } from "lucide-react";
+import { Popover } from "@base-ui/react/popover";
+import { ArrowLeftRight, CalendarDays, Pencil, RefreshCw, Shirt as ShirtIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { requestJSON } from "./api.js";
 import { PitchMarkings } from "./Pitch.jsx";
 import { availabilityInfo, lineupMissingPlayer } from "./scouting.js";
-import { matchState, opponentLabel, pointsLabel } from "./points.js";
+import { lineupProgress, matchState, opponentLabel, pointsLabel } from "./points.js";
 import Shirt from "./Shirt.jsx";
 import "./lineup.css";
 
@@ -437,12 +438,88 @@ function fixturePoints(match) {
   return `${match.home} v ${match.away} · ${state === "live" ? "LIVE" : "FT"} · ${match.points ?? "—"}`;
 }
 
+function HitEditor({ hit, onHit, busy }) {
+  const label = hit ? "−" + hit : "0";
+  return (
+    <Popover.Root>
+      <Popover.Trigger render={<Button variant="outline" />} data-charged={hit > 0 || undefined}
+        title="Edit transfer hits">
+        Hits <b>{label}</b><Pencil aria-hidden="true" />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner className="points-positioner" align="end" sideOffset={6}>
+          <Popover.Popup className="points-editor">
+            <Popover.Title>Transfer hits</Popover.Title>
+            <div className="points-steps">
+              <button type="button" aria-label="Deduct four points" disabled={busy}
+                onClick={() => onHit(hit + 4)}>−4</button>
+              <output aria-label="Total hit">{label}</output>
+              <button type="button" aria-label="Undo a four-point hit" disabled={busy || hit === 0}
+                onClick={() => onHit(hit - 4)}>+4</button>
+            </div>
+            <div className="points-editor-actions">
+              <Button variant="ghost" disabled={busy || hit === 0} onClick={() => onHit(0)}>Clear hits</Button>
+              <Popover.Close render={<Button variant="ghost" />}>Done</Popover.Close>
+            </div>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+const progressLabels = { finished: "FT", live: "live", upcoming: "to play", blank: "blank", unknown: "unknown" };
+
+function Scoreboard({ score, results }) {
+  const counts = lineupProgress(score.starters, results);
+  return (
+    <section className="points-scoreboard" aria-label="Gameweek totals">
+      <div className="points-xi">Lineup points<strong>{score.total ?? "—"}</strong></div>
+      <div className="points-bench">Bench points<strong>{score.bench_total ?? "—"}</strong></div>
+      <div className="points-progress" role="group" aria-label="Starting XI match progress">
+        <div className="points-shirts" aria-hidden="true">
+          {Object.entries(counts).map(([state, count]) => Array.from({ length: count }, (_, i) =>
+            <ShirtIcon key={state + i} data-state={state} fill="currentColor" />
+          ))}
+        </div>
+        <div className="points-counts">
+          {Object.entries(counts).map(([state, count]) =>
+            (count || !["blank", "unknown"].includes(state)) ? (
+              <span key={state} data-state={state}>{count} {progressLabels[state]}</span>
+            ) : null
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function GameweekPoints({ url, players, onPlayer }) {
-  const { data, error, loading, refresh } = useGameweek(url, null, 60_000);
+  const [pending, setPending] = useState(null);
+  const [hitError, setHitError] = useState("");
+  const saving = pending !== null;
+  const { data, setData, error, loading, refresh } = useGameweek(url, null, saving ? null : 60_000);
   if (lineupMissingPlayer(data?.lineup, players)) {
     return <p role="alert">New players are available. Reload the page to see your points.</p>;
   }
   const score = data?.score;
+  const hit = saving && pending.gameweek === data?.gameweek ? pending.transfer_hit : data?.transfer_hit;
+  const busy = saving || loading;
+  async function saveHit(next) {
+    if (busy) return;
+    const change = { gameweek: data.gameweek, previous_hit: hit, transfer_hit: next };
+    setPending(change);
+    setHitError("");
+    try {
+      const saved = await requestJSON(url, { method: "PATCH", body: change });
+      setData(current => current?.gameweek === saved.gameweek
+        ? { ...current, transfer_hit: saved.transfer_hit } : current);
+    } catch (failure) {
+      setHitError(failure.detail || "Couldn’t confirm the transfer hit. Refresh points before retrying.");
+    } finally {
+      setPending(null);
+    }
+  }
   const live = data?.results && Object.values(data.results).some(result =>
     result.matches.some(match => matchState(match) === "live"));
   const status = data?.status === "awaiting" ? "Awaiting kickoff"
@@ -452,23 +529,30 @@ function GameweekPoints({ url, players, onPlayer }) {
 
   return (
     <>
-      <div className="lineup-context">
+      <div className="lineup-context points-heading">
         <div>
           <h2>{data?.gameweek ? `Gameweek ${data.gameweek} points` : "Gameweek points"}</h2>
-          {score && <p role="status">{status}</p>}
+          {score && <p role="status" data-live={live || undefined}>{status}{saving && " · Saving…"}</p>}
         </div>
-        <Button variant="outline" onClick={refresh} disabled={loading}><RefreshCw aria-hidden="true" /> Refresh points</Button>
+        <div className="points-actions">
+          {score && <HitEditor key={data.gameweek} hit={hit} onHit={saveHit} busy={busy} />}
+          <Button variant="outline" aria-label="Refresh points" title="Refresh points"
+            onClick={() => { setHitError(""); refresh(); }} disabled={busy}>
+            <RefreshCw aria-hidden="true" /><span>Refresh points</span>
+          </Button>
+        </div>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
+      {hitError && <p className="error" role="alert">{hitError}</p>}
       {!data && loading && <p role="status">Loading points…</p>}
       {data && !data.gameweek && <p>No gameweek has locked yet.</p>}
       {data?.gameweek && !data.lineup && <p>No saved lineup for Gameweek {data.gameweek}.</p>}
       {score && (
         <>
-          <dl className="lineup-totals">
-            <div><dt>{score.incomplete ? "Known lineup points" : "Lineup points"}</dt><dd>{score.total ?? "—"}</dd></div>
-            <div><dt>{score.incomplete ? "Known bench points" : "Bench points"}</dt><dd>{score.bench_total ?? "—"}</dd></div>
-          </dl>
+          {score.incomplete && data.status !== "awaiting" && (
+            <p className="points-incomplete">Totals include only known scores. A dash means no score is available.</p>
+          )}
+          <Scoreboard score={score} results={data.results} />
           <LineupPitch
             lineup={score} players={players} onPlayer={onPlayer} captain={score.captain ?? data.lineup.captain}
             vice={data.lineup.vice}
@@ -497,7 +581,8 @@ function GameweekPoints({ url, players, onPlayer }) {
               ))}</ul>
             </section>
           )}
-          <p className="lineup-notes">Lineup points include captaincy and final automatic substitutions. Chips and transfer deductions are excluded.</p>
+          <p className="lineup-notes">Lineup points include captaincy and final automatic substitutions.
+            Hits are recorded separately. Chips are excluded.</p>
         </>
       )}
     </>
