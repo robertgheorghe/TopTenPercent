@@ -218,6 +218,7 @@ class SquadSetupTests(APITestCase):
         fixtures = official_refresh(observation)("fixtures/", timeout=5)["payload"]
         bootstrap = observation["payload"]
         bootstrap["events"][1].update(finished=True, data_checked=True)
+        self.events = bootstrap["events"]
         for fixture in fixtures:
             pair = fixture["team_h"], fixture["team_a"]
             gw = 1 if pair in ((1, 2), (3, 4), (5, 6)) else 2 if pair in ((1, 3), (2, 5), (4, 6)) else 5
@@ -240,6 +241,27 @@ class SquadSetupTests(APITestCase):
                                                   pick_team_picks=self.picks, transfer_hit=4)
         self.points = self.url + "lineup/2026/points/"
         return live
+
+    def test_points_report_the_selected_weeks_fpl_average_independently_of_lineups(self):
+        self.historical_setup()
+        self.events[0]["average_entry_score"] = 58
+        self.events[1]["average_entry_score"] = 41
+        self.events[2]["average_entry_score"] = 0
+        self.assertEqual(self.client.get(self.points).json()["average_entry_score"], 0)
+        self.assertEqual(self.client.get(self.points + "2/").json()["average_entry_score"], 41)
+        url = self.points + "1/"
+        saved = self.client.get(url).json()
+        self.assertEqual(saved["average_entry_score"], 58)
+        preview = self.client.post(url, {**self.picks, "revision": 1, "captain": 9}, format="json").json()
+        self.assertEqual(preview["average_entry_score"], 58)
+        self.assertNotEqual(preview["score"]["total"], saved["score"]["total"])
+
+        del self.events[0]["average_entry_score"]
+        self.assertEqual(self.client.get(url).json(), {**saved, "average_entry_score": None})
+        for value in (None, False, "58", -1, 3.5):
+            with self.subTest(value=value):
+                self.events[0]["average_entry_score"] = value
+                self.assertEqual(self.client.get(url).json(), {**saved, "average_entry_score": None})
 
     def test_historical_preview_and_save_isolate_other_weeks_squad_and_pick_team_defaults(self):
         live = self.historical_setup()

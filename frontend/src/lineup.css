@@ -215,9 +215,9 @@
 .points-incomplete { margin-bottom: 10px; font-size: 13px; color: var(--quiet); }
 .points-scoreboard {
   display: grid;
-  grid-template-columns: auto auto 1fr;
+  grid-template-columns: auto auto auto 1fr;
   align-items: center;
-  gap: clamp(20px, 5vw, 44px);
+  gap: clamp(18px, 3vw, 32px);
   margin-bottom: 14px;
   padding: 16px 24px;
   background: var(--ink);
@@ -238,7 +238,7 @@
   letter-spacing: -.035em;
 }
 .points-xi strong { color: #27f8a0; font-size: 42px; }
-.points-progress { display: grid; gap: 10px; padding-left: clamp(20px, 5vw, 44px); border-left: 1px solid #405067; }
+.points-progress { display: grid; gap: 10px; padding-left: clamp(18px, 3vw, 32px); border-left: 1px solid #405067; }
 .points-shirts, .points-counts { display: flex; justify-content: space-between; gap: 3px; }
 .points-shirts svg { width: clamp(17px, 2.8vw, 23px); height: auto; }
 .points-counts { flex-wrap: wrap; gap: 4px 10px; font-size: 14px; font-weight: 720; }
@@ -251,9 +251,9 @@
 .lineup-notes h3 { margin-bottom: 4px; }
 @media (max-width: 640px) {
   .points-actions button span { display: none; }
-  .points-scoreboard { grid-template-columns: 1fr 1fr; gap: 10px 0; padding: 13px; font-size: 12px; margin-bottom: 10px; }
-  .points-bench { border-left: 1px solid #405067; padding-left: 18px; }
-  .points-bench strong { font-size: 27px; }
+  .points-scoreboard { grid-template-columns: repeat(3, 1fr); gap: 10px 0; padding: 13px; font-size: 12px; margin-bottom: 10px; }
+  .points-xi, .points-bench { border-left: 1px solid #405067; padding-left: clamp(8px, 3vw, 18px); }
+  .points-average strong, .points-bench strong { font-size: 27px; }
   .points-xi strong { font-size: 33px; }
   .points-progress {
     grid-column: 1 / -1;

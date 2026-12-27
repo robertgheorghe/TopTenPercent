@@ -15,7 +15,7 @@ from fpl.identity import POSITION_COUNTS, by_id, club_names
 from fpl.lineups import (
     default_lineup, gameweek_results, gameweek_window, lineup_points, pick_context, validate_lineup,
 )
-from fpl.scouting import schedule
+from fpl.scouting import integer, schedule
 
 from .models import GameweekLineup, PlayerCatalog, Squad
 
@@ -267,6 +267,7 @@ def points(request, season, gameweek=None):
         editable = squad_exists and events[gw].get("finished") is True
         payload = {
             "gameweek": gw, "editable": editable, "revision": revision,
+            "average_entry_score": integer(events[gw].get("average_entry_score"), 0),
             "transfer_hit": record.transfer_hit if record else 0,
             "weeks": [{"id": n, "saved": n in saved_weeks, "finished": events[n].get("finished") is True}
                       for n in range(latest["id"], 0, -1)],

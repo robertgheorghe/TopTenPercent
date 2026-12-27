@@ -489,10 +489,13 @@ function HitEditor({ hit, onHit, busy }) {
 
 const progressLabels = { finished: "FT", live: "live", upcoming: "to play", blank: "blank", unknown: "unknown" };
 
-function Scoreboard({ score, results }) {
+function Scoreboard({ score, results, average }) {
   const counts = lineupProgress(score.starters, results);
   return (
     <section className="points-scoreboard" aria-label="Gameweek totals">
+      <div className="points-average" title="Average points across all FPL managers this gameweek">
+        FPL average<strong>{average ?? "—"}</strong>
+      </div>
       <div className="points-xi">Lineup points<strong>{score.total ?? "—"}</strong></div>
       <div className="points-bench">Bench points<strong>{score.bench_total ?? "—"}</strong></div>
       <div className="points-progress" role="group" aria-label="Starting XI match progress">
@@ -656,14 +659,15 @@ function GameweekPoints({ url, players, onPlayer, target, onWeek }) {
       </div>
       {notice && <p className="week-notice" role="status"><Check /> {notice}</p>}
       {view && (error || failure) && <p className="error" role="alert">{failure || error}</p>}
-      {view && !saved ? <EmptyWeek gameweek={gw} disabled={busy} finished={data.weeks.find(week => week.id === gw).finished}
+      {view && !saved ? <EmptyWeek gameweek={gw} average={data.average_entry_score} disabled={busy}
+        finished={data.weeks.find(week => week.id === gw).finished}
         onAdd={data.editable ? () => transition("build") : null} /> :
         build ? <ManualSquad players={players} ids={ids} busy={busy} error={failure}
           onChange={next => { setFailure(""); setIds(next); }}
           onContinue={() => send("arrange", { players: ids, revision: data.revision })} /> :
         <div className="week-layout">
           <div>
-            <Scoreboard score={score} results={results} />
+            <Scoreboard score={score} results={results} average={(review ?? data).average_entry_score} />
             {score.incomplete && data.status !== "awaiting" &&
               <p className="points-incomplete">Totals include only known scores. Autosubs and captain fallback wait for complete results.</p>}
             {preview && !score.incomplete && !score.settled &&

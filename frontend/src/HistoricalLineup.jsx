@@ -65,11 +65,12 @@ export function WeekSelector({ weeks, gameweek, onChange, disabled }) {
   );
 }
 
-export function EmptyWeek({ gameweek, onAdd, disabled, finished }) {
+export function EmptyWeek({ gameweek, average, onAdd, disabled, finished }) {
   return (
     <section className="empty-week">
       <UsersRound />
       <h2>No lineup for Gameweek {gameweek}</h2>
+      <p>FPL average <b>{average ?? "—"}</b></p>
       {onAdd ? <>
         <p>Choose the 15 players you owned at that deadline. You’ll start with an empty squad.</p>
         <Button disabled={disabled} onClick={onAdd}><Plus /> Add lineup</Button>
