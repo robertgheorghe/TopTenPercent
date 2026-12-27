@@ -32,6 +32,7 @@ urlpatterns = [
     path("api/squad/player/<int:season>/<int:player_id>/", player_details),
     path("api/squad/lineup/<int:season>/", lineup),
     path("api/squad/lineup/<int:season>/points/", points),
+    path("api/squad/lineup/<int:season>/points/<int:gameweek>/", points),
     # Local-only app: serve the Vite build without introducing another server.
     path("", serve, {"path": "index.html", "document_root": settings.FRONTEND_DIST}),
     path(

@@ -77,6 +77,11 @@ function matches(player, term) {
     .some(value => value && searchText(value).includes(term));
 }
 
+export function searchPlayers(players, query) {
+  const term = searchText(query.trim());
+  return players.filter(player => matches(player, term));
+}
+
 export function shortlist(players, { prices, stats }, { query, affordableOnly, budget, sort, stat }) {
   const term = searchText(query.trim());
   const value = player => sort.column === "price" ? prices[player.id] : stats[player.id]?.[stat];

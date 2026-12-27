@@ -1,12 +1,15 @@
 import { Activity, useEffect, useRef, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
-import { ArrowLeftRight, CalendarDays, Pencil, RefreshCw, Shirt as ShirtIcon } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, CalendarDays, Check, Pencil, RefreshCw, Shirt as ShirtIcon, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { requestJSON } from "./api.js";
 import { PitchMarkings } from "./Pitch.jsx";
 import { availabilityInfo, lineupMissingPlayer } from "./scouting.js";
-import { lineupProgress, matchState, opponentLabel, pointsLabel } from "./points.js";
+import { lineupProgress, matchState, opponentLabel, pointsLabel, reviseSelection, selectedPoints } from "./points.js";
+import {
+  AutomaticChanges, Changes, EmptyWeek, ManualSquad, roles, SavedSelections, ScoreChange, WeekDialog, WeekSelector,
+} from "./HistoricalLineup.jsx";
 import Shirt from "./Shirt.jsx";
 import "./lineup.css";
 
@@ -17,7 +20,7 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
   day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZoneName: "short",
 });
 
-function useGameweek(url, revision, refreshInterval) {
+function useGameweek(url, revision, refreshInterval, paused = false) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -25,6 +28,7 @@ function useGameweek(url, revision, refreshInterval) {
   const refresh = () => setAttempt((value) => value + 1);
 
   useEffect(() => {
+    if (paused) return;
     const controller = new AbortController();
     setLoading(true);
     setError("");
@@ -39,13 +43,13 @@ function useGameweek(url, revision, refreshInterval) {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [url, revision, attempt]);
+  }, [url, revision, attempt, paused]);
 
   useEffect(() => {
-    if (!refreshInterval) return;
+    if (!refreshInterval || paused) return;
     const timer = setInterval(() => setAttempt((value) => value + 1), refreshInterval);
     return () => clearInterval(timer);
-  }, [refreshInterval]);
+  }, [refreshInterval, paused]);
 
   return { data, setData, error, loading, refresh };
 }
@@ -265,13 +269,16 @@ function fixtureLabel(matches) {
   return matches.map((match) => `${match.opponent} (${match.home ? "H" : "A"})`).join(", ");
 }
 
-function LineupEditor({ data, players, onPlayer, onSave, url, expired }) {
-  const [lineup, setLineup] = useState(data.lineup);
+function useSelection(initial, players) {
+  const [lineup, setLineup] = useState(initial);
   const [selected, setSelected] = useState(null);
   const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-  const dirty = JSON.stringify(lineup) !== JSON.stringify(data.lineup);
-  const formation = positionsFor(lineup.starters, players).slice(1).join("–");
+
+  function reset(next) {
+    setLineup(next);
+    setSelected(null);
+    setError("");
+  }
 
   function exchange(first, second) {
     setError("");
@@ -292,6 +299,33 @@ function LineupEditor({ data, players, onPlayer, onSave, url, expired }) {
     exchange(selected, id);
   }
 
+  function assign(role, value) {
+    const id = value ? Number(value) : null;
+    const other = role === "captain" ? "vice" : "captain";
+    reset({ ...lineup, [role]: id, [other]: lineup[other] === id ? null : lineup[other] });
+  }
+
+  return { lineup, selected, error, setError, exchange, choose, assign, reset };
+}
+
+function CaptainFields({ lineup, players, assign, disabled }) {
+  return roles.map(([role, label]) => (
+    <label key={role}>
+      {label}
+      <select value={lineup[role] ?? ""} onChange={(event) => assign(role, event.target.value)} disabled={disabled}>
+        <option value="">Select player</option>
+        {lineup.starters.map((id) => <option key={id} value={id}>{players.get(String(id)).full_name}</option>)}
+      </select>
+    </label>
+  ));
+}
+
+function LineupEditor({ data, players, onPlayer, onSave, url, expired }) {
+  const { lineup, selected, error, setError, exchange, choose, assign } = useSelection(data.lineup, players);
+  const [saving, setSaving] = useState(false);
+  const dirty = JSON.stringify(lineup) !== JSON.stringify(data.lineup);
+  const formation = positionsFor(lineup.starters, players).slice(1).join("–");
+
   async function save(event) {
     event.preventDefault();
     if (saving || expired) return;
@@ -311,13 +345,6 @@ function LineupEditor({ data, players, onPlayer, onSave, url, expired }) {
     } finally {
       setSaving(false);
     }
-  }
-
-  function assign(role, value) {
-    setError("");
-    const id = value ? Number(value) : null;
-    const other = role === "captain" ? "vice" : "captain";
-    setLineup({ ...lineup, [role]: id, [other]: lineup[other] === id ? null : lineup[other] });
   }
 
   return (
@@ -342,15 +369,7 @@ function LineupEditor({ data, players, onPlayer, onSave, url, expired }) {
         subtitle={(id) => ({ text: fixtureLabel(data.fixtures[id]) })}
       />
       <div className="lineup-controls">
-        {[["captain", "Captain"], ["vice", "Vice-captain"]].map(([role, label]) => (
-          <label key={role}>
-            {label}
-            <select value={lineup[role] ?? ""} onChange={(event) => assign(role, event.target.value)} disabled={saving || expired}>
-              <option value="">Select player</option>
-              {lineup.starters.map((id) => <option key={id} value={id}>{players.get(String(id)).full_name}</option>)}
-            </select>
-          </label>
-        ))}
+        <CaptainFields lineup={lineup} players={players} assign={assign} disabled={saving || expired} />
         <Button
           type="submit"
           disabled={saving || expired || (data.saved && !dirty)}
@@ -494,115 +513,255 @@ function Scoreboard({ score, results }) {
   );
 }
 
-function GameweekPoints({ url, players, onPlayer }) {
+function DoubleFixtures({ results, players }) {
+  const doubles = Object.entries(results).filter(([, result]) => result.matches.length > 1);
+  if (!doubles.length) return null;
+  return (
+    <section className="lineup-notes" aria-label="Double gameweek points">
+      <h3>Double gameweek points</h3>
+      {doubles.some(([, result]) => result.fixture_mismatch) && (
+        <p>Some fixture points differ from FPL’s current gameweek totals.</p>
+      )}
+      <ul>{doubles.map(([id, result]) => (
+        <li key={id}>
+          <b>{players.get(id).name}</b>
+          {result.matches.map((match) => (
+            <span key={match.id}>{fixturePoints(match)}</span>
+          ))}
+        </li>
+      ))}</ul>
+    </section>
+  );
+}
+
+function GameweekPoints({ url, players, onPlayer, target, onWeek }) {
+  const [mode, setMode] = useState("view");
+  const [ids, setIds] = useState([]);
+  const [review, setReview] = useState(null);
   const [pending, setPending] = useState(null);
-  const [hitError, setHitError] = useState("");
-  const saving = pending !== null;
-  const { data, setData, error, loading, refresh } = useGameweek(url, null, saving ? null : 60_000);
-  if (lineupMissingPlayer(data?.lineup, players)) {
-    return <p role="alert">New players are available. Reload the page to see your points.</p>;
+  const [failure, setFailure] = useState("");
+  const [notice, setNotice] = useState("");
+  const [dialog, setDialog] = useState(null);
+  const view = mode === "view", build = mode === "build", edit = mode === "edit", preview = mode === "preview";
+  const selection = useSelection(null, players);
+  const { lineup: draft, selected, error: swapError, exchange, choose, assign, reset } = selection;
+  const endpoint = target ? url + target + "/" : url;
+  const { data, setData, error, loading, refresh } = useGameweek(endpoint, null, pending ? null : 60_000, !view);
+  const busy = !!pending || loading;
+  const gw = data?.gameweek;
+  const saved = data?.lineup;
+  const picks = view ? saved : draft;
+  const results = review?.results ?? data?.results;
+  const score = edit ? selectedPoints(draft, results) : preview ? review.score : data?.score;
+  const dirty = saved ? draft && (draft.captain !== saved.captain || draft.vice !== saved.vice ||
+    draft.bench.some((id, index) => id !== saved.bench[index])) : ids.length > 0 || !!draft;
+  const hit = pending?.transfer_hit ?? data?.transfer_hit;
+  const valid = draft?.captain && draft?.vice && draft.captain !== draft.vice;
+
+  function transition(next, lineup = null) {
+    reset(lineup);
+    setFailure("");
+    setNotice("");
+    setMode(next);
+    window.scrollTo(0, 0);
   }
-  const score = data?.score;
-  const hit = saving && pending.gameweek === data?.gameweek ? pending.transfer_hit : data?.transfer_hit;
-  const busy = saving || loading;
-  async function saveHit(next) {
+
+  function leave(next, discard = false) {
     if (busy) return;
-    const change = { gameweek: data.gameweek, previous_hit: hit, transfer_hit: next };
-    setPending(change);
-    setHitError("");
+    if (!discard && !view && dirty) {
+      setDialog({ next });
+      return;
+    }
+    setIds([]);
+    setReview(null);
+    transition("view");
+    if (next !== gw) onWeek(next);
+  }
+
+  async function send(action, body) {
+    if (busy) return;
+    setPending({ action, transfer_hit: body.transfer_hit });
+    setFailure("");
+    setNotice("");
+    const method = action === "hits" ? "PATCH" : action === "save" ? "PUT" : "POST";
     try {
-      const saved = await requestJSON(url, { method: "PATCH", body: change });
-      setData(current => current?.gameweek === saved.gameweek
-        ? { ...current, transfer_hit: saved.transfer_hit } : current);
-    } catch (failure) {
-      setHitError(failure.detail || "Couldn’t confirm the transfer hit. Refresh points before retrying.");
+      const response = await requestJSON(url + gw + "/", { method, body, timeout: 20000 });
+      if (action === "hits") {
+        setData(current => ({ ...current, transfer_hit: response.transfer_hit }));
+      } else if (action === "save") {
+        setData(response);
+        setReview(null);
+        setIds([]);
+        transition("view");
+        setNotice(`Gameweek ${gw} lineup saved.`);
+      } else {
+        setReview(response);
+        if (action === "arrange") {
+          transition("edit", draft ? reviseSelection(draft, ids, players) : response.lineup);
+        } else {
+          transition("preview", response.lineup);
+        }
+      }
+    } catch (problem) {
+      setFailure(problem.detail || (method === "POST"
+        ? "Couldn’t load gameweek results. Try again."
+        : "Couldn’t confirm the save. Refresh points before trying again."));
     } finally {
       setPending(null);
     }
   }
-  const live = data?.results && Object.values(data.results).some(result =>
-    result.matches.some(match => matchState(match) === "live"));
-  const status = data?.status === "awaiting" ? "Awaiting kickoff"
-    : data?.status === "provisional" ? (live ? "Live, provisional" : "Provisional")
-    : score?.settled ? "Final" : "Incomplete results";
-  const doubles = data?.results && Object.entries(data.results).filter(([, result]) => result.matches.length > 1);
 
+  if (lineupMissingPlayer(saved, players)) {
+    return <p role="alert">New players are available. Reload the page to see your points.</p>;
+  }
+  if (!gw) {
+    return <div className="lineup-context">
+      <p role="status">{error || (loading ? "Loading points…" : "No gameweek has locked yet.")}</p>
+      <Button variant="outline" onClick={refresh} disabled={loading}>Refresh points</Button>
+      {target && <Button variant="ghost" onClick={() => onWeek(null)}>Latest gameweek</Button>}
+    </div>;
+  }
+
+  const live = results && Object.values(results).some(result => result.matches.some(match => matchState(match) === "live"));
+  const status = build ? `${ids.length} of 15` : edit ? "Before autosubs" : preview ? "Scoring XI"
+    : !saved ? "No lineup" : data.status === "awaiting" ? "Awaiting kickoff"
+    : data.status === "provisional" ? (live ? "Live, provisional" : "Provisional")
+    : score.settled ? "Final" : "Incomplete results";
+  const editButton = data.editable && saved && (
+    <Button disabled={busy} onClick={() => transition("edit", saved)}><Pencil /> Edit lineup</Button>
+  );
+  const summary = preview && <ScoreChange before={review.before} after={score} />;
+  const automatic = !edit && !build && score &&
+    <AutomaticChanges lineup={picks} score={score} players={players} />;
   return (
-    <>
+    <div className="week-points">
       <div className="lineup-context points-heading">
-        <div>
-          <h2>{data?.gameweek ? `Gameweek ${data.gameweek} points` : "Gameweek points"}</h2>
-          {score && <p role="status" data-live={live || undefined}>{status}{saving && " · Saving…"}</p>}
-        </div>
+        <WeekSelector weeks={data.weeks} gameweek={gw} disabled={busy} onChange={leave} />
         <div className="points-actions">
-          {score && <HitEditor key={data.gameweek} hit={hit} onHit={saveHit} busy={busy} />}
-          <Button variant="outline" aria-label="Refresh points" title="Refresh points"
-            onClick={() => { setHitError(""); refresh(); }} disabled={busy}>
-            <RefreshCw aria-hidden="true" /><span>Refresh points</span>
-          </Button>
+          {view ? <>
+            {saved && <HitEditor key={gw} hit={hit} busy={busy}
+              onHit={next => send("hits", { gameweek: gw, previous_hit: hit, transfer_hit: next })} />}
+            <Button variant="outline" aria-label="Refresh points" title="Refresh points" disabled={busy}
+              onClick={() => { setFailure(""); setNotice(""); refresh(); }}>
+              <RefreshCw aria-hidden="true" /><span>Refresh points</span>
+            </Button>
+          </> : saved && <small>Hits <b>{hit ? "−" + hit : 0}</b></small>}
         </div>
       </div>
-      {error && <p className="error" role="alert">{error}</p>}
-      {hitError && <p className="error" role="alert">{hitError}</p>}
-      {!data && loading && <p role="status">Loading points…</p>}
-      {data && !data.gameweek && <p>No gameweek has locked yet.</p>}
-      {data?.gameweek && !data.lineup && <p>No saved lineup for Gameweek {data.gameweek}.</p>}
-      {score && (
-        <>
-          {score.incomplete && data.status !== "awaiting" && (
-            <p className="points-incomplete">Totals include only known scores. A dash means no score is available.</p>
-          )}
-          <Scoreboard score={score} results={data.results} />
-          <LineupPitch
-            lineup={score} players={players} onPlayer={onPlayer} captain={score.captain ?? data.lineup.captain}
-            vice={data.lineup.vice}
-            subtitle={(id) => pointsLabel(data.results[id], score.captain === id)}
-          />
-          {score.substitutions.length > 0 && (
-            <ul className="lineup-notes" aria-label="Automatic substitutions">
-              {score.substitutions.map(({ in: incoming, out }) => (
-                <li key={out}>{players.get(String(incoming)).name} replaced {players.get(String(out)).name}.</li>
-              ))}
-            </ul>
-          )}
-          {doubles.length > 0 && (
-            <section className="lineup-notes" aria-label="Double gameweek points">
-              <h3>Double gameweek points</h3>
-              {doubles.some(([, result]) => result.fixture_mismatch) && (
-                <p>Some fixture points differ from FPL’s current gameweek totals.</p>
-              )}
-              <ul>{doubles.map(([id, result]) => (
-                <li key={id}>
-                  <b>{players.get(id).name}</b>
-                  {result.matches.map((match) => (
-                    <span key={match.id}>{fixturePoints(match)}</span>
-                  ))}
-                </li>
-              ))}</ul>
-            </section>
-          )}
-          <p className="lineup-notes">Lineup points include captaincy and final automatic substitutions.
-            Hits are recorded separately. Chips are excluded.</p>
-        </>
+      <div className="week-status points-heading">
+        <h2>{build ? "Choose your 15" : edit ? "Edit lineup" : preview ? "Preview" : "Points"}</h2>
+        <p role="status" data-live={live || undefined}>{status}{pending?.action === "hits" && " · Saving…"}</p>
+        {view ? <div className="week-mobile">{editButton}</div> :
+          <Button variant="ghost" disabled={busy} onClick={() => leave(gw)}>{preview ? "Discard" : "Cancel"}</Button>}
+      </div>
+      {notice && <p className="week-notice" role="status"><Check /> {notice}</p>}
+      {view && (error || failure) && <p className="error" role="alert">{failure || error}</p>}
+      {view && !saved ? <EmptyWeek gameweek={gw} disabled={busy} finished={data.weeks.find(week => week.id === gw).finished}
+        onAdd={data.editable ? () => transition("build") : null} /> :
+        build ? <ManualSquad players={players} ids={ids} busy={busy} error={failure}
+          onChange={next => { setFailure(""); setIds(next); }}
+          onContinue={() => send("arrange", { players: ids, revision: data.revision })} /> :
+        <div className="week-layout">
+          <div>
+            <Scoreboard score={score} results={results} />
+            {score.incomplete && data.status !== "awaiting" &&
+              <p className="points-incomplete">Totals include only known scores. Autosubs and captain fallback wait for complete results.</p>}
+            {preview && !score.incomplete && !score.settled &&
+              <p className="points-incomplete">Provisional scores. Autosubs and captain fallback wait for final results.</p>}
+            {preview && <div className="week-mobile">{summary}{automatic}</div>}
+            {edit && <div className="lineup-feedback">
+              {swapError ? <p className="error" role="alert">{swapError}</p> :
+                <p role="status">{selected ? `Swap with ${players.get(String(selected)).name}.` : "Drag players to swap, or use the swap buttons."}</p>}
+              {selected && <button onClick={() => choose(selected)}>Cancel swap</button>}
+              <span>{positionsFor(draft.starters, players).slice(1).join("–")}</span>
+            </div>}
+            <LineupPitch
+              key={mode + gw} lineup={score} players={players}
+              onPlayer={view ? onPlayer : ({ id }) => {
+                if (busy) return;
+                if (selected) choose(id);
+                else setDialog({ id });
+              }}
+              onSwap={edit && !busy ? choose : null} onDrop={edit && !busy ? exchange : null}
+              selected={selected} captain={edit ? draft.captain : score.captain ?? picks.captain} vice={picks.vice}
+              subtitle={id => pointsLabel(results[id], score.captain === id)}
+            />
+            <DoubleFixtures results={results} players={players} />
+          </div>
+          <aside>
+            {view && <>
+              <div className="week-desktop">
+                <div className="week-title"><h2>Saved lineup</h2><b>{positionsFor(saved.starters, players).slice(1).join("–")}</b></div>
+                {editButton}
+                <SavedSelections lineup={saved} players={players} />
+              </div>
+              {automatic}
+              <p className="lineup-notes">Lineup points include captaincy and final automatic substitutions.
+                Hits are recorded separately. Chips are excluded.</p>
+            </>}
+            {edit && <>
+              <h2>Captaincy</h2>
+              <div className="lineup-controls">
+                <CaptainFields lineup={draft} players={players} assign={assign} disabled={busy} />
+              </div>
+              {!valid && <p className="error" role="status">Choose two different starters for captain and vice.</p>}
+              <p>Swap bench players to change their order. The reserve goalkeeper stays first.</p>
+            </>}
+            {preview && <>
+              <div className="week-title"><h2>GW{gw} result</h2><b>{positionsFor(score.starters, players).slice(1).join("–")}</b></div>
+              <div className="week-desktop">{summary}</div>
+              {!saved && <p>Captain <b>{players.get(String(draft.captain)).name}</b> · Vice <b>{players.get(String(draft.vice)).name}</b></p>}
+            </>}
+            {!view && saved && dirty && <Changes before={saved} after={draft} players={players} />}
+            {preview && <div className="week-desktop">{automatic}</div>}
+            {!view && <section>
+              <p>{edit ? "Preview shows who scores after autosubs and captain changes."
+                : `Only GW${gw} changes. Current picks, balances, transfers and other weeks stay the same.`}</p>
+              {failure && <p role="alert">{failure}</p>}
+              <div className="week-buttons">
+                {edit ? <>
+                  <Button disabled={busy || !valid || !dirty} onClick={() => send("preview", { ...draft, revision: data.revision })}>
+                    {busy ? "Loading…" : "Preview result"} <ArrowRight />
+                  </Button>
+                  {!saved && <Button variant="outline" disabled={busy} onClick={() => transition("build", draft)}>Change players</Button>}
+                  {saved && dirty && <Button variant="ghost" disabled={busy} onClick={() => transition("edit", saved)}><Undo2 /> Reset changes</Button>}
+                </> : <>
+                  <Button disabled={busy} onClick={() => send("save", { ...draft, revision: data.revision, preview: review.preview })}>
+                    <Check /> {busy ? "Saving…" : `Save GW${gw} only`}
+                  </Button>
+                  <Button variant="outline" disabled={busy} onClick={() => transition("edit", draft)}>Back to edit</Button>
+                </>}
+              </div>
+            </section>}
+          </aside>
+        </div>}
+      {dialog && (
+        <WeekDialog gameweek={gw} player={players.get(String(dialog.id))} result={results?.[dialog.id]}
+          lineup={edit ? draft : null} onClose={() => setDialog(null)}
+          onDiscard={() => leave(dialog.next, true)} onSwap={choose} onAssign={assign} />
       )}
-    </>
+    </div>
   );
 }
 
-export default function CurrentLineup({ season, revision, players, onPlayer, onTransfers, dirty }) {
+export default function CurrentLineup({ season, revision, players, onPlayer, onTransfers, dirty, tab, onTab }) {
   const url = `/api/squad/lineup/${season}/`;
+  const [target, setTarget] = useState(null);
   return (
-    <section className="current-lineup" aria-label="Current squad">
-      <Tabs defaultValue="pick">
+    <section className="current-lineup" aria-label="Current squad" data-points={tab === "points" || undefined}>
+      <Tabs value={tab} onValueChange={onTab}>
         <TabsList variant="line" aria-label="Current squad views">
           <TabsTrigger value="pick">Pick Team</TabsTrigger>
           <TabsTrigger value="points">Points</TabsTrigger>
         </TabsList>
         <TabsContent value="pick" keepMounted>
-          <PickTeam url={url} revision={revision} players={players} onPlayer={onPlayer} onTransfers={onTransfers} dirty={dirty} />
+          <PickTeam key={revision} url={url} revision={revision} players={players} onPlayer={onPlayer} onTransfers={onTransfers} dirty={dirty} />
         </TabsContent>
-        <TabsContent value="points">
-          <GameweekPoints url={url + "points/"} players={players} onPlayer={onPlayer} />
+        <TabsContent value="points" keepMounted>
+          <Activity mode={tab === "points" ? "visible" : "hidden"}>
+            <GameweekPoints key={target} target={target} onWeek={setTarget}
+              url={url + "points/"} players={players} onPlayer={onPlayer} />
+          </Activity>
         </TabsContent>
       </Tabs>
     </section>

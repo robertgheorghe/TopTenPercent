@@ -52,11 +52,18 @@ Older weeks leave your current allowance unchanged. The app never submits
 transfers to FPL.
 
 In **Current squad**, save your lineup in **Pick Team** before each
-gameweek deadline. **Points** shows the latest locked gameweek.
+gameweek deadline. **Points** opens on the latest locked gameweek.
 Each small shirt counts one starter. Purple means finished, green means
 live and gold means still to play. Open **Hits** to record a deduction
 with **−4**, undo one with **+4** or **Clear hits**. Hits save for that
 gameweek and leave the lineup and bench scores unchanged.
+
+Choose a finished gameweek in **Points**. Use **Edit lineup** to change
+the XI, bench order, captain or vice within that week’s 15. For a missing
+week, use **Add lineup** to select all 15 manually. The three-player
+limit uses current catalog clubs, which may differ from that week.
+Choose **Preview result**, check automatic changes, then save that week
+only. Current picks, balances, transfers and other weeks stay unchanged.
 
 ## Development
 

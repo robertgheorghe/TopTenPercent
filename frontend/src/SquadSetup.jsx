@@ -1,4 +1,4 @@
-import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Activity, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApplyPlan, PlanBar, PlanReview } from "./TransferPlan.jsx";
 import SquadEdit, { AllowanceBar } from "./SquadEdit.jsx";
 import { useAllowance } from "./TransferTerms.jsx";
@@ -18,7 +18,9 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import Pitch, { slots } from "./Pitch.jsx";
 import { ShirtDefinitions } from "./Shirt.jsx";
 import PlayerDetails from "./PlayerDetails.jsx";
-import CurrentLineup, { LineupReminder } from "./CurrentLineup.jsx";
+
+const CurrentLineup = lazy(() => import("./CurrentLineup.jsx"));
+const LineupReminder = lazy(() => import("./CurrentLineup.jsx").then(module => ({ default: module.LineupReminder })));
 
 const workspaceTabKey = "toptenpercent.workspaceTab";
 const workspaceTabs = ["current-squad", "transfers", "values", "history"];
@@ -57,6 +59,7 @@ function SquadForm({ catalog, squad }) {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [checkLineup, setCheckLineup] = useState(false);
+  const [lineupTab, setLineupTab] = useState("pick");
   const [error, setError] = useState("");
   const [active, setActive] = useState(null);
   const [tab, setTab] = useState(loadWorkspaceTab);
@@ -373,15 +376,18 @@ function SquadForm({ catalog, squad }) {
         )}
         <TabsContent value="current-squad" keepMounted>
           <Activity mode={tab === "current-squad" ? "visible" : "hidden"}>
-            <CurrentLineup
-              key={saved?.revision}
-              season={catalog.season}
-              revision={saved?.revision}
-              players={playersById}
-              onPlayer={setDetail}
-              onTransfers={() => navigate("transfers")}
-              dirty={dirty}
-            />
+            <Suspense fallback={<p role="status">Loading lineup…</p>}>
+              <CurrentLineup
+                tab={lineupTab}
+                onTab={setLineupTab}
+                season={catalog.season}
+                revision={saved?.revision}
+                players={playersById}
+                onPlayer={setDetail}
+                onTransfers={() => navigate("transfers")}
+                dirty={dirty}
+              />
+            </Suspense>
           </Activity>
           {detailPlayer && (
             <PlayerDetails
@@ -397,12 +403,14 @@ function SquadForm({ catalog, squad }) {
         </TabsContent>
         <TabsContent value="transfers" keepMounted>
           {checkLineup && !dirty && (
-            <LineupReminder
-              key={saved.revision}
-              season={catalog.season}
-              revision={saved.revision}
-              onReview={() => navigate("current-squad")}
-            />
+            <Suspense fallback={null}>
+              <LineupReminder
+                key={saved.revision}
+                season={catalog.season}
+                revision={saved.revision}
+                onReview={() => { setLineupTab("pick"); navigate("current-squad"); }}
+              />
+            </Suspense>
           )}
           {storageWarning && <p role="alert">Browser storage unavailable. Draft changes may be lost on reload.</p>}
           {saved && !dirty && !preview && active === null && !editingBank && (

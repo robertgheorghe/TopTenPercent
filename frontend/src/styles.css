@@ -1253,6 +1253,8 @@ footer {
   }
 }
 @media (max-width: 380px) {
+  .mast [data-slot="tabs-list"] { gap: 7px; }
+  .mast [role="tab"] { font-size: 12px; }
   .plate b,
   .plate small {
     font-size: 11px;

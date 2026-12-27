@@ -43,6 +43,8 @@ class GameweekLineup(models.Model):
     squad = models.ForeignKey(Squad, on_delete=models.CASCADE, related_name="lineups")
     gameweek = models.PositiveSmallIntegerField()
     picks = models.JSONField()
+    # Only pre-deadline selections can seed a future Pick Team draft.
+    pick_team_picks = models.JSONField(null=True)
     revision = models.PositiveIntegerField(default=1)
     transfer_hit = models.PositiveIntegerField(default=0)
 

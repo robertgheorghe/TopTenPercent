@@ -1,0 +1,134 @@
+.current-lineup[data-points] { width: min(100%, 1080px); }
+.week-dialog { margin: auto; padding: 22px; border-radius: 16px; color: var(--ink); width: min(94%, 390px); }
+.week-dialog::backdrop { background: #101c3066; }
+.week-dialog h2 { font-size: 21px; overflow-wrap: anywhere; }
+.week-dialog p { margin-top: 12px; color: var(--quiet); }
+.week-dialog .week-title { gap: 12px; }
+.week-points .lineup-context { padding-bottom: 2px; }
+.week-selector, .week-selector label, .week-selector button, .week-status, .week-status p,
+.week-title, .saved-player, .week-notice, .week-changes p, .week-changes b,
+.manual-search, .manual-options button, .manual-counts { display: flex; align-items: center; }
+.week-selector { margin-left: -9px; gap: 3px; }
+.week-selector :is(button, label) { min-height: 44px; border-radius: 8px; justify-content: center; }
+.week-selector button { width: 40px; color: var(--quiet); }
+.week-selector :disabled { opacity: .32; }
+.week-selector svg { width: 19px; }
+.week-selector label { position: relative; font-weight: 750; font-size: 24px; letter-spacing: -.04em; gap: 8px; padding: 0 6px; }
+.week-selector select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.week-selector label:focus-within, .manual-search:focus-within { outline: var(--focus); }
+.week-selector button:enabled:hover, .week-selector label:hover { background: var(--color-muted); }
+.week-points .points-actions small { font-size: 14px; }
+.week-status { min-height: 44px; gap: 12px; margin-bottom: 12px; }
+.week-status h2 { font-size: 20px; }
+.week-status p { color: var(--quiet); gap: 6px; padding-left: 12px; border-left: 1px solid var(--rule); }
+.week-status > :last-child { margin-left: auto; }
+.week-status > button, .week-points .lineup-feedback button { color: var(--blue); font-weight: 650; }
+.week-notice { color: #065336; background: #e0f8ee; gap: 8px; padding: 10px 14px; margin-bottom: 12px; border-radius: 9px; }
+.week-notice svg { width: 18px; }
+.week-layout { display: grid; grid-template-columns: minmax(0, 740px) minmax(260px, 1fr); gap: 32px; align-items: start; }
+.week-layout > div, .week-layout aside { min-width: 0; }
+.week-layout aside { position: sticky; top: 8px; padding: 10px 0 8px; }
+.week-layout aside h2, .empty-week h2 { font-size: 21px; }
+.week-title, .manual-counts { justify-content: space-between; }
+.week-title b, .manual-squad p { color: var(--quiet); }
+.week-layout aside p, .empty-week p { color: var(--quiet); margin-top: 12px; line-height: 1.5; text-wrap: pretty; }
+.week-layout aside b { color: var(--ink); }
+.week-layout aside section { margin-top: 18px; border-top: 1px solid var(--rule); padding-top: 16px; }
+.week-layout aside section > p:first-child { margin-top: 0; }
+.week-layout h3 { margin-bottom: 10px; }
+.week-desktop > button, .manual-squad aside button { width: 100%; margin-top: 18px; }
+.saved-player { gap: 10px; min-height: 42px; }
+.saved-player .shirt { width: 29px; }
+.saved-player small { margin-left: auto; }
+.saved-player > span:not(.shirt) { color: var(--quiet); text-align: center; width: 21px; font-size: 12px; }
+.saved-player b { min-width: 0; overflow-wrap: anywhere; }
+.week-points .lineup-controls label { flex: 1 1 100%; font-weight: 650; font-size: 13px; }
+.week-points .lineup-controls select { font-weight: 540; cursor: pointer; }
+.week-buttons { display: grid; gap: 9px; margin-top: 16px; }
+.week-points .lineup-feedback { align-items: center; padding-bottom: 10px; }
+.week-points .lineup-feedback button { min-height: 34px; white-space: nowrap; }
+.week-points .lineup-tile[data-selected] .lineup-plate { outline: 3px solid white; outline-offset: 2px; }
+.week-points .lineup-tile[data-selected] .lineup-swap svg { background: var(--blue); color: white; }
+.week-points [role="alert"], .week-points .error { color: var(--color-destructive); }
+.week-changes p { gap: 8px; font-size: 13px; }
+.week-changes b { gap: 4px; text-align: right; margin-left: auto; overflow-wrap: anywhere; }
+.week-changes svg { width: 15px; height: 16px; color: var(--quiet); flex-shrink: 0; }
+.score-change { width: 100%; margin: 16px 0 10px; }
+.score-change :is(th, td) { padding-block: 6px; text-align: right; }
+.score-change th:first-child { text-align: left; }
+.score-change thead th { font-weight: 500; border-bottom: 1px solid var(--rule); }
+.score-change td:last-child { font-weight: 680; }
+.score-change [data-delta="1"] { color: #00764b; }
+.score-change [data-delta="-1"] { color: var(--color-destructive); }
+.empty-week { border-top: 1px solid var(--rule); padding: 64px 12px; text-align: center; }
+.empty-week > svg { width: 36px; height: 36px; margin: 0 auto 18px; color: var(--blue); }
+.empty-week p { max-width: 44ch; margin-inline: auto; }
+.empty-week button { margin-top: 20px; }
+.manual-search { background: var(--color-muted); border-radius: 10px; gap: 10px; padding: 0 15px; margin-top: 12px; }
+.manual-search svg { width: 18px; color: var(--quiet); }
+.manual-search input { width: 100%; min-height: 46px; outline: none; font-size: 16px; }
+.manual-squad h3 { margin-top: 24px; }
+.manual-squad h3 span { font-size: 14px; margin-left: 6px; color: var(--quiet); }
+.manual-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.manual-options button { gap: 10px; text-align: left; min-height: 62px; border: 1px solid var(--rule); border-radius: 10px; padding: 8px 12px; }
+.manual-options button:hover { border-color: var(--blue); }
+.manual-options button[aria-pressed=true] { background: var(--tint); border-color: var(--blue); }
+.manual-options button > svg { color: var(--blue); width: 18px; flex-shrink: 0; margin-left: auto; }
+.manual-options span { min-width: 0; overflow-wrap: anywhere; }
+.manual-options small { display: block; }
+.manual-counts { color: var(--quiet); font-size: 13px; }
+.manual-counts b { display: block; font-size: 17px; }
+.manual-error { background: #fff3e8; padding: 12px; border-radius: 8px; position: sticky; top: 8px; z-index: 3; }
+.week-mobile { display: none; }
+@media (max-width: 1070px) {
+  .current-lineup[data-points] { width: min(100%, 740px); }
+  .week-layout { display: block; }
+  .week-mobile { display: block; }
+  .week-desktop { display: none; }
+  .week-layout aside { position: static; margin-top: 10px; }
+  .week-points .lineup-controls label { flex: 1 1 40%; }
+  .week-points .lineup-controls select { font-size: 16px; }
+  .week-buttons { display: flex; flex-wrap: wrap; }
+  .week-buttons button { flex: 1 1 auto; }
+  .auto-changes { margin-bottom: 12px; }
+  .score-change { margin: 0 0 14px; }
+  .manual-squad aside {
+    position: sticky; bottom: 0; background: white; display: flex; flex-wrap: wrap; gap: 14px;
+    align-items: center; border-top: 1px solid var(--rule); padding: 12px 0; z-index: 4;
+  }
+  .manual-counts { flex: 1; }
+  .manual-squad aside button { width: auto; margin: 0; }
+  .manual-squad aside p { flex-basis: 100%; }
+}
+@media (max-width: 680px) {
+  .week-points .lineup-context { padding-top: 10px; gap: 2px; }
+  .week-selector { gap: 0; }
+  .week-selector label { gap: 4px; padding-inline: 2px; font-size: 19px; }
+  .week-selector button { width: 35px; }
+  .week-status { gap: 8px; margin-bottom: 10px; }
+  .week-status h2 { font-size: 18px; }
+  .week-status p { font-size: 13px; padding-left: 8px; }
+  .week-status button { font-size: 13px; }
+  .week-points .lineup-feedback { font-size: 12px; }
+  .manual-options { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .manual-options button { gap: 7px; padding: 7px; }
+  .manual-options .shirt { width: 26px; }
+  .manual-options button > svg { width: 16px; }
+  .week-points .lineup-pitch.pitch { min-height: 424px; }
+  .week-points .lineup-bench { padding: 8px; }
+  .week-points .lineup-bench h3 { margin-bottom: 0; }
+  .week-points .lineup-swap { width: 35px; height: 39px; }
+}
+@media (max-width: 385px) {
+  .week-selector label { font-size: 16px; gap: 2px; }
+  .week-selector button { width: 28px; }
+  .week-points .points-actions button { padding-inline: 6px; font-size: 12px; }
+  .manual-options button { font-size: 13px; gap: 5px; }
+  .manual-options .shirt { width: 22px; }
+  .week-status h2 { font-size: 16px; }
+  .week-status { gap: 5px; }
+  .week-status p { font-size: 12px; }
+  .week-status > button { padding-inline: 5px; }
+  .week-status .week-mobile svg { display: none; }
+  .week-points .lineup-plate[data-match] :is(strong, small) { font-size: 10.5px; }
+}

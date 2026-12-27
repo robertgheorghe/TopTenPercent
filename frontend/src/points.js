@@ -3,6 +3,38 @@ export function matchState(match) {
   return match.started ? "live" : "upcoming";
 }
 
+// Editing shows selections before automatic changes. The server settles the preview.
+export function selectedPoints(lineup, results) {
+  const captain = results[lineup.captain]?.minutes ? lineup.captain : null;
+  function total(ids, double = null) {
+    const known = ids.filter(id => results[id].points != null);
+    return known.length ? known.reduce((sum, id) =>
+      sum + results[id].points * (double === id ? 2 : 1), 0) : null;
+  }
+  return {
+    ...lineup, captain, total: total(lineup.starters, captain), bench_total: total(lineup.bench),
+    incomplete: [...lineup.starters, ...lineup.bench].some(id =>
+      results[id].points == null || results[id].participated == null || results[id].minutes == null),
+  };
+}
+
+// Replacing a player during manual entry keeps the other bench slots and roles.
+export function reviseSelection(lineup, ids, players) {
+  const old = [...lineup.starters, ...lineup.bench];
+  const additions = ids.filter(id => !old.includes(id));
+  const position = id => players.get(String(id)).position;
+  function replace(id) {
+    if (ids.includes(id)) return id;
+    const index = additions.findIndex(other => position(id) === position(other));
+    return additions.splice(index, 1)[0];
+  }
+  return {
+    starters: lineup.starters.map(replace), bench: lineup.bench.map(replace),
+    captain: ids.includes(lineup.captain) ? lineup.captain : null,
+    vice: ids.includes(lineup.vice) ? lineup.vice : null,
+  };
+}
+
 export function lineupProgress(starters, results) {
   const counts = { finished: 0, live: 0, upcoming: 0, blank: 0, unknown: 0 };
   for (const id of starters) {

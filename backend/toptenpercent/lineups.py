@@ -1,6 +1,8 @@
+from collections import Counter
 from datetime import datetime
 from http.client import HTTPException
 
+from django.core import signing
 from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
@@ -9,7 +11,7 @@ from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
 
 from fpl.fetch import fetch_observation
-from fpl.identity import by_id, club_names
+from fpl.identity import POSITION_COUNTS, by_id, club_names
 from fpl.lineups import (
     default_lineup, gameweek_results, gameweek_window, lineup_points, pick_context, validate_lineup,
 )
@@ -62,8 +64,8 @@ def lineup_record(squad, gw):
     return GameweekLineup.objects.filter(squad=squad, gameweek=gw).first()
 
 
-def same_squad(record, ids):
-    return record and set(record.picks["starters"] + record.picks["bench"]) == set(ids)
+def same_squad(picks, ids):
+    return picks and set(picks["starters"] + picks["bench"]) == set(ids)
 
 
 def save_lineup(request, season, events):
@@ -94,10 +96,13 @@ def save_lineup(request, season, events):
             return Response({"detail": "The lineup changed in another tab. Reload before saving."}, status=409)
         if record:
             record.picks = picks
+            record.pick_team_picks = picks
             record.revision += 1
-            record.save(update_fields=["picks", "revision"])
+            record.save(update_fields=["picks", "pick_team_picks", "revision"])
         else:
-            record = GameweekLineup.objects.create(squad=squad, gameweek=event["id"], picks=picks)
+            record = GameweekLineup.objects.create(
+                squad=squad, gameweek=event["id"], picks=picks, pick_team_picks=picks,
+            )
         return Response({"lineup": record.picks, "revision": record.revision})
 
 
@@ -123,13 +128,16 @@ def lineup(request, season):
             return Response(response)
         owned = [pick["player_id"] for pick in squad.picks]
         record = lineup_record(squad, gw)
-        previous = squad.lineups.filter(gameweek__lt=gw).order_by("-gameweek").first() if not record else None
+        previous = None
+        if not record:
+            previous = (squad.lineups.filter(gameweek__lt=gw, pick_team_picks__isnull=False)
+                        .order_by("-gameweek").values_list("pick_team_picks", flat=True).first())
         positions = {player["id"]: player["position"] for player in catalog.players}
-        saved = bool(same_squad(record, owned))
+        saved = bool(record and same_squad(record.picks, owned))
         if saved:
             picks = record.picks
         elif same_squad(previous, owned):
-            picks = previous.picks
+            picks = previous
         else:
             picks = default_lineup(owned, positions)
         return Response({
@@ -142,7 +150,7 @@ def lineup(request, season):
 
 
 @transaction.atomic
-def save_transfer_hit(data, season, events):
+def save_transfer_hit(data, season, events, gameweek):
     if not isinstance(data, dict) or any(type(data.get(key)) is not int
                                          for key in ("gameweek", "previous_hit", "transfer_hit")):
         return Response({"detail": "Refresh points before adjusting transfer hits."}, status=400)
@@ -153,49 +161,154 @@ def save_transfer_hit(data, season, events):
 
     catalog = current_catalog(season, lock=True)
     _, event = gameweek_window(events, timezone.now())
-    if not catalog or not event or event["id"] != data["gameweek"]:
+    if gameweek is None and event:
+        gameweek = event["id"]
+    if not catalog or not event or gameweek > event["id"] or gameweek != data["gameweek"]:
         return Response({"detail": "The active gameweek changed. Refresh points."}, status=409)
     # A hit belongs to the locked lineup, independent of later squad revisions and estimates.
     updated = GameweekLineup.objects.filter(
-        squad_id=catalog.pk, gameweek=event["id"], transfer_hit=previous,
+        squad_id=catalog.pk, gameweek=gameweek, transfer_hit=previous,
     ).update(transfer_hit=hit)
     if not updated:
         return Response({"detail": "The lineup or transfer hit changed. Refresh points."}, status=409)
-    return Response({"gameweek": event["id"], "transfer_hit": hit})
+    return Response({"gameweek": gameweek, "transfer_hit": hit})
 
 
-@api_view(["GET", "PATCH"])
+def manual_squad(ids, positions, catalog):
+    if (not isinstance(ids, list) or len(ids) != 15
+            or any(type(pid) is not int or pid not in positions for pid in ids)
+            or len(set(ids)) != 15):
+        raise ValueError("Select 15 different players from this season.")
+    if Counter(positions[pid] for pid in ids) != POSITION_COUNTS:
+        raise ValueError("Choose two goalkeepers, five defenders, five midfielders and three forwards.")
+    teams = PlayerCatalog.objects.values_list("scouting__teams", flat=True).get(pk=catalog.pk)
+    clubs = {p["id"]: teams[str(p["id"])]["id"] if teams else p["club"] for p in catalog.players}
+    if max(Counter(clubs[pid] for pid in ids).values()) > 3:
+        raise ValueError("Choose at most three players per club.")
+    return ids
+
+
+def historical_picks(data, record, positions, catalog):
+    if "players" in data and record is None:
+        return default_lineup(manual_squad(data["players"], positions, catalog), positions)
+    if record:
+        owned = record.picks["starters"] + record.picks["bench"]
+    else:
+        if not isinstance(data.get("starters"), list) or not isinstance(data.get("bench"), list):
+            raise ValueError("Choose 11 starters and four substitutes.")
+        owned = manual_squad(data["starters"] + data["bench"], positions, catalog)
+    return validate_lineup(data, owned, positions)
+
+
+def scored_week(catalog, bootstrap, events, gw, picks, positions):
+    fixtures = fixture_list(catalog, bootstrap, events, gw)
+    started = any(f.get("started") is True or f.get("finished") is True for f in fixtures.values())
+    event = events[gw]
+    final = event.get("data_checked") is True and event.get("finished") is True and all(
+        fixture.get("finished") is True for fixture in fixtures.values()
+    )
+    live = official(catalog.season, f"event/{gw}/live/", 45) if started or final else {"elements": []}
+    results = gameweek_results(picks["starters"] + picks["bench"], fixtures, bootstrap, live)
+    return {
+        "lineup": picks, "results": results,
+        "status": "final" if final else "provisional" if started else "awaiting",
+        "score": lineup_points(picks, positions, results, final) if picks["captain"] else None,
+    }
+
+
+def conflict():
+    return Response({"detail": "This lineup changed. Refresh points and review it again."}, status=409)
+
+
+@transaction.atomic
+def save_history(catalog, payload):
+    # No FPL requests inside the transaction. The same lock also serializes first saves.
+    active = current_catalog(catalog.season, lock=True)
+    if not active or active.prices_checked_at != catalog.prices_checked_at:
+        return Response({"detail": "The catalog changed. Reload and review the lineup."}, status=409)
+    gw = payload["gameweek"]
+    record = GameweekLineup.objects.filter(squad_id=active.pk, gameweek=gw).first()
+    if payload["revision"] != (record.revision if record else 0):
+        return conflict()
+    if record:
+        record.picks = payload["lineup"]
+        record.revision += 1
+        record.save(update_fields=["picks", "revision"])
+    else:
+        record = GameweekLineup.objects.create(squad_id=active.pk, gameweek=gw, picks=payload["lineup"])
+        for week in payload["weeks"]:
+            if week["id"] == gw:
+                week["saved"] = True
+    return Response({**payload, "revision": record.revision, "transfer_hit": record.transfer_hit})
+
+
+@api_view(["GET", "PATCH", "POST", "PUT"])
 @parser_classes([JSONParser])
-def points(request, season):
+def points(request, season, gameweek=None):
     catalog = current_catalog(season)
     if catalog is None:
         return Response({"detail": "The active season changed. Reload the page."}, status=409)
     try:
         bootstrap, events = calendar(season)
-        if request.method == "PATCH":
-            return save_transfer_hit(request.data, season, events)
-        _, event = gameweek_window(events, timezone.now())
-        if event is None:
+        _, latest = gameweek_window(events, timezone.now())
+        if not latest and gameweek is None and request.method == "GET":
             return Response({"gameweek": None, "lineup": None})
-        gw = event["id"]
-        squad = Squad.objects.filter(catalog=catalog).first()
-        record = lineup_record(squad, gw) if squad else None
-        if record is None:
-            return Response({"gameweek": gw, "lineup": None})
-        fixtures = fixture_list(catalog, bootstrap, events, gw)
-        started = any(f.get("started") is True or f.get("finished") is True for f in fixtures.values())
-        final = event.get("data_checked") is True and event.get("finished") is True and all(
-            fixture.get("finished") is True for fixture in fixtures.values()
-        )
-        live = official(season, f"event/{gw}/live/", 45) if started or final else {"elements": []}
-        ids = record.picks["starters"] + record.picks["bench"]
-        results = gameweek_results(ids, fixtures, bootstrap, live)
+        if not latest or (gameweek is not None and not 1 <= gameweek <= latest["id"]):
+            return Response({"detail": "Choose a locked gameweek."}, status=409)
+        gw = gameweek if gameweek is not None else latest["id"]
+        if request.method == "PATCH":
+            return save_transfer_hit(request.data, season, events, gameweek)
+
+        squad_exists = Squad.objects.filter(catalog=catalog).exists()
+        records = GameweekLineup.objects.filter(squad_id=season, gameweek__lte=latest["id"])
+        record = records.filter(gameweek=gw).first()
+        saved_weeks = set(records.values_list("gameweek", flat=True))
+        revision = record.revision if record else 0
+        editable = squad_exists and events[gw].get("finished") is True
+        payload = {
+            "gameweek": gw, "editable": editable, "revision": revision,
+            "transfer_hit": record.transfer_hit if record else 0,
+            "weeks": [{"id": n, "saved": n in saved_weeks, "finished": events[n].get("finished") is True}
+                      for n in range(latest["id"], 0, -1)],
+        }
         positions = {player["id"]: player["position"] for player in catalog.players}
-        return Response({
-            "gameweek": gw, "lineup": record.picks, "results": results,
-            "transfer_hit": record.transfer_hit,
-            "status": "final" if final else "provisional" if started else "awaiting",
-            "score": lineup_points(record.picks, positions, results, final),
-        })
+        if request.method == "GET":
+            if not record:
+                return Response({**payload, "lineup": None})
+            return Response({**payload, **scored_week(catalog, bootstrap, events, gw, record.picks, positions)})
+
+        if not editable or gameweek is None:
+            return Response({"detail": "Choose a finished gameweek with a saved season squad."}, status=409)
+        data = request.data
+        if (not isinstance(data, dict) or type(data.get("revision")) is not int
+                or type(data.get("gameweek", gw)) is not int or data.get("gameweek", gw) != gw):
+            return Response({"detail": "Refresh points before editing."}, status=400)
+        if data["revision"] != revision:
+            return conflict()
+        try:
+            picks = historical_picks(data, record, positions, catalog)
+        except ValueError as error:
+            return Response({"detail": str(error)}, status=400)
+        payload.update(scored_week(catalog, bootstrap, events, gw, picks, positions))
+        if not payload["score"]:
+            if request.method == "POST":
+                return Response(payload)  # Manual squad ready for captain selection.
+            return Response({"detail": "Choose captain and vice, then preview."}, status=400)
+
+        # Bind confirmation to the previewed week, exact picks and scoring outcome.
+        review = [season, gw, revision, picks, payload["score"]]
+        if request.method == "POST":
+            if record:
+                payload["before"] = lineup_points(
+                    record.picks, positions, payload["results"], payload["status"] == "final",
+                )
+            return Response({**payload, "preview": signing.dumps(review, salt="points-preview")})
+        try:
+            token = data.get("preview")
+            if not isinstance(token, str) or signing.loads(token, salt="points-preview") != review:
+                raise signing.BadSignature
+        except signing.BadSignature:
+            return Response({"detail": "Preview the latest result before saving."}, status=409)
+        return save_history(catalog, payload)
     except (OSError, HTTPException, KeyError, TypeError, ValueError, AttributeError):
         return Response({"detail": "Couldn’t load official gameweek points. Try again."}, status=502)

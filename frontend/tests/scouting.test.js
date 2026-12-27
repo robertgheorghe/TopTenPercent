@@ -8,7 +8,30 @@ import {
 } from "../src/scouting.js";
 import { amountError, toMillions, toTenths, valuation } from "../src/prices.js";
 import { actualPlan, historyBatches, planBalance, projectPlan, restorePlan, transferImpact } from "../src/plan.js";
-import { lineupProgress, pointsLabel } from "../src/points.js";
+import { lineupProgress, pointsLabel, reviseSelection, selectedPoints } from "../src/points.js";
+
+test("historical editing shows the original XI without autosubs or vice fallback", () => {
+  const lineup = { starters: [1, 2, 3], bench: [4], captain: 1, vice: 2 };
+  const results = {
+    1: { points: 0, minutes: 0, participated: false },
+    2: { points: 6, minutes: 90, participated: true },
+    3: { points: null, minutes: null, participated: null },
+    4: { points: -1, minutes: 30, participated: true },
+  };
+  assert.deepEqual(selectedPoints(lineup, results), {
+    ...lineup, captain: null, total: 6, bench_total: -1, incomplete: true,
+  });
+  assert.equal(selectedPoints({ ...lineup, captain: 2 }, results).total, 12);
+  assert.equal(selectedPoints({ ...lineup, bench: [3] }, results).bench_total, null);
+});
+
+test("manual squad revisions preserve unaffected bench order and clear removed captains", () => {
+  const players = new Map([1, 2, 3, 4, 1, 2, 3, 4].map((position, i) => [String(i + 1), { position }]));
+  const lineup = { starters: [1, 2, 3], bench: [4], captain: 3, vice: 2 };
+  assert.deepEqual(reviseSelection(lineup, [8, 2, 7, 1], players),
+    { starters: [1, 2, 7], bench: [8], captain: null, vice: 2 });
+  assert.deepEqual(lineup.bench, [4]);
+});
 
 test("XI progress counts each starter once by fixture, independent of points and minutes", () => {
   const ft = { finished: true }, live = { started: true }, next = { started: false };

@@ -211,6 +211,152 @@ class SquadSetupTests(APITestCase):
         self.assertEqual((first.transfer_hit, first.picks, first.revision), (4, picks, 1))
         self.assertEqual((second.transfer_hit, second.picks), (4, picks))
 
+    def historical_setup(self):
+        snapshot = official_snapshot()
+        self.import_catalog(snapshot)
+        observation = snapshot["observations"]["bootstrap-static/"]
+        fixtures = official_refresh(observation)("fixtures/", timeout=5)["payload"]
+        bootstrap = observation["payload"]
+        bootstrap["events"][1].update(finished=True, data_checked=True)
+        for fixture in fixtures:
+            pair = fixture["team_h"], fixture["team_a"]
+            gw = 1 if pair in ((1, 2), (3, 4), (5, 6)) else 2 if pair in ((1, 3), (2, 5), (4, 6)) else 5
+            fixture.update(event=gw, started=gw <= 2, finished=gw <= 2)
+        live = {"elements": [
+            {"id": pid, "stats": {"minutes": 0 if pid == 13 else 90,
+                                  "total_points": 0 if pid == 13 else pid,
+                                  "yellow_cards": 0, "red_cards": 0}}
+            for pid in range(1, 17)
+        ]}
+        payloads = {"bootstrap-static/": bootstrap, "fixtures/": fixtures,
+                    "event/1/live/": live, "event/2/live/": live, "event/3/live/": live}
+        self.enterContext(patch("toptenpercent.lineups.official", side_effect=lambda season, path, ttl: payloads[path]))
+        self.enterContext(patch("toptenpercent.lineups.timezone.now",
+                                return_value=datetime.fromisoformat("2026-08-23T17:30:00Z")))
+        self.client.put(self.url, self.valid_squad(), format="json")
+        self.picks = {"starters": [1, 3, 4, 5, 8, 9, 10, 11, 13, 14, 15],
+                      "bench": [2, 6, 7, 12], "captain": 8, "vice": 10}
+        self.first = GameweekLineup.objects.create(squad_id=2026, gameweek=1, picks=self.picks,
+                                                  pick_team_picks=self.picks, transfer_hit=4)
+        self.points = self.url + "lineup/2026/points/"
+        return live
+
+    def test_historical_preview_and_save_isolate_other_weeks_squad_and_pick_team_defaults(self):
+        live = self.historical_setup()
+        Squad.objects.update(bank=25, free_transfers=3, allowance_gameweek=4)
+        CompletedTransfer.objects.create(squad_id=2026, outgoing=16, incoming=15, gameweek=2,
+                                         selling_price=45, purchase_price=51, bank_before=31, bank_after=25)
+        other = GameweekLineup.objects.create(squad_id=2026, gameweek=3, picks=self.picks, transfer_hit=8)
+
+        def unaffected():
+            return (list(Squad.objects.values()), list(CompletedTransfer.objects.values()),
+                    GameweekLineup.objects.values().get(pk=other.pk),
+                    self.client.get(self.url + "lineup/2026/").json()["lineup"])
+
+        original = unaffected()
+        url = self.points + "1/"
+        before = self.client.get(url).json()
+        self.assertEqual(before["gameweek"], 1)
+        self.assertEqual([w["id"] for w in before["weeks"]], [3, 2, 1])
+        self.assertEqual(self.client.get(self.points).json()["gameweek"], 3)
+        change = {**self.picks, "revision": 1, "bench": [2, 12, 6, 7], "captain": 13}
+        preview = self.client.post(url, change, format="json").json()
+        self.assertEqual(preview["before"], before["score"])
+        self.assertEqual(preview["score"]["captain"], 10)
+        self.assertEqual(preview["score"]["substitutions"], [{"out": 13, "in": 12}])
+        self.assertEqual(self.client.get(url).json(), before)
+        self.assertEqual(self.client.put(url, change, format="json").status_code, 409)
+        confirm = {**change, "preview": preview["preview"]}
+        self.assertEqual(self.client.put(url, {**confirm, "vice": 8}, format="json").status_code, 409)
+        live["elements"][0]["stats"]["total_points"] += 1
+        self.assertEqual(self.client.put(url, confirm, format="json").status_code, 409)
+        live["elements"][0]["stats"]["total_points"] -= 1
+        hit = {"gameweek": 1, "previous_hit": 4, "transfer_hit": 8}
+        self.assertEqual(self.client.patch(self.points + "2/", hit, format="json").status_code, 409)
+        self.assertEqual(self.client.patch(url, hit, format="json").status_code, 200)
+        saved = self.client.put(url, confirm, format="json")
+        self.assertEqual(saved.status_code, 200, saved.json())
+        self.assertEqual(saved.json()["transfer_hit"], 8)
+        self.assertEqual(saved.json()["revision"], 2)
+        self.assertEqual(self.client.put(url, confirm, format="json").status_code, 409)
+        self.first.refresh_from_db()
+        self.assertEqual(self.first.picks, preview["lineup"])
+        self.assertEqual(self.first.pick_team_picks, self.picks)
+        self.assertEqual(unaffected(), original)
+
+    def test_manual_history_is_validated_and_never_seeds_pick_team(self):
+        self.historical_setup()
+        url = self.points + "2/"
+        pick_url = self.url + "lineup/2026/"
+        self.assertIsNone(self.client.get(url).json()["lineup"])
+        original = self.client.get(pick_url).json()["lineup"]
+        ids = list(range(1, 16))
+        for invalid in [ids[:-1], ids + [16], ids[:-1] + [14], [True] + ids[1:],
+                        ids[:-1] + [999], ids[1:] + [16]]:
+            with self.subTest(ids=invalid):
+                self.assertEqual(self.client.post(url, {"players": invalid, "revision": 0},
+                                                  format="json").status_code, 400)
+        response = self.client.post(url, {"players": ids, "revision": 0}, format="json").json()
+        self.assertIsNone(response["lineup"]["captain"])
+        self.assertIsNone(response["score"])
+        change = {**response["lineup"], "captain": 9, "vice": 10, "revision": 0}
+        self.assertEqual(self.client.post(url, {**change, "vice": 9}, format="json").status_code, 400)
+        preview = self.client.post(url, change, format="json").json()
+        self.assertFalse(GameweekLineup.objects.filter(gameweek=2).exists())
+        confirm = {**change, "preview": preview["preview"]}
+        self.assertEqual(self.client.put(url, confirm, format="json").status_code, 200)
+        self.assertEqual(self.client.put(url, confirm, format="json").status_code, 409)
+        self.assertEqual(self.client.get(url).json()["lineup"], preview["lineup"])
+        self.assertEqual(self.client.get(pick_url).json()["lineup"], original)
+        self.assertIsNone(GameweekLineup.objects.get(gameweek=2).pick_team_picks)
+        different = {**change, "revision": 1, "starters": change["starters"][:-1] + [16]}
+        self.assertEqual(self.client.post(url, different, format="json").status_code, 400)
+
+    def test_manual_club_limit_uses_catalog_but_does_not_invalidate_saved_fifteen(self):
+        self.historical_setup()
+        catalog = PlayerCatalog.objects.get(pk=2026)
+        teams = {str(p["id"]): {"id": (p["id"] - 1) % 6 + 1} for p in catalog.players}
+        teams["2"]["id"] = 1
+        catalog.scouting = {"teams": teams}
+        catalog.save(update_fields=["scouting"])
+        body = {"players": list(range(1, 16)), "revision": 0}
+        error = self.client.post(self.points + "2/", body, format="json")
+        self.assertEqual(error.status_code, 400)
+        self.assertIn("three players", error.json()["detail"])
+        direct = self.client.post(self.points + "2/", {**self.picks, "revision": 0}, format="json")
+        self.assertEqual(direct.status_code, 400)
+        existing = self.client.post(self.points + "1/", {**self.picks, "revision": 1}, format="json")
+        self.assertEqual(existing.status_code, 200)
+
+    def test_history_accepts_a_different_fifteen_and_keeps_missing_scores_provisional(self):
+        live = self.historical_setup()
+        live["elements"].pop()
+        url = self.points + "2/"
+        ids = [*range(1, 15), 16]
+        response = self.client.post(url, {"players": ids, "revision": 0}, format="json").json()
+        change = {**response["lineup"], "captain": 13, "vice": 10, "revision": 0}
+        preview = self.client.post(url, change, format="json").json()
+        self.assertIsNone(preview["results"]["16"]["points"])
+        self.assertTrue(preview["score"]["incomplete"])
+        self.assertFalse(preview["score"]["settled"])
+        self.assertIsNone(preview["score"]["captain"])
+        self.assertEqual(preview["score"]["substitutions"], [])
+        saved = self.client.put(url, {**change, "preview": preview["preview"]}, format="json")
+        self.assertEqual(saved.status_code, 200)
+        self.assertIn(16, saved.json()["lineup"]["starters"])
+        self.assertTrue(next(w for w in saved.json()["weeks"] if w["id"] == 2)["saved"])
+        self.assertEqual(Squad.objects.get().picks, self.valid_squad()["picks"])
+
+    def test_history_rejects_unfinished_future_and_unscoped_writes(self):
+        self.historical_setup()
+        for suffix in ["", "0/", "3/", "4/", "50/"]:
+            with self.subTest(suffix=suffix):
+                for method in (self.client.post, self.client.put):
+                    self.assertEqual(method(self.points + suffix, {**self.picks, "revision": 0},
+                                            format="json").status_code, 409)
+        self.assertEqual(self.client.get(self.points + "4/").status_code, 409)
+        self.assertEqual(GameweekLineup.objects.count(), 1)
+
     def test_import_save_reopen_edit_and_reimport(self):
         self.assertEqual(self.client.get(self.url).json(), {"catalog": None, "squad": None})
         snapshot = official_snapshot()
