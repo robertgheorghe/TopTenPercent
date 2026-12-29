@@ -240,6 +240,7 @@ class SquadSetupTests(APITestCase):
         ]}
         payloads = {"bootstrap-static/": bootstrap, "fixtures/": fixtures,
                     "event/1/live/": live, "event/2/live/": live, "event/3/live/": live}
+        self.payloads = payloads
         self.enterContext(patch("toptenpercent.lineups.official", side_effect=lambda season, path, ttl: payloads[path]))
         self.enterContext(patch("toptenpercent.lineups.timezone.now",
                                 return_value=datetime.fromisoformat("2026-08-23T17:30:00Z")))
@@ -250,6 +251,53 @@ class SquadSetupTests(APITestCase):
                                                   pick_team_picks=self.picks, transfer_hit=4)
         self.points = self.url + "lineup/2026/points/"
         return live
+
+    def test_season_reads_locked_weeks_only_and_matches_points_without_writes(self):
+        self.historical_setup()
+        self.first.chip = "bb"
+        self.first.save()
+        GameweekLineup.objects.create(squad_id=2026, gameweek=2, picks=self.picks, chip="tc", transfer_hit=8)
+        GameweekLineup.objects.create(squad_id=2026, gameweek=4, picks=self.picks)
+        self.events[0]["average_entry_score"] = 0
+        self.events[1]["data_checked"] = False
+        self.events[2]["average_entry_score"] = 45
+        url = self.url + "lineup/2026/season/"
+        before = list(GameweekLineup.objects.order_by("pk").values())
+        with self.assertNumQueries(3):
+            weeks = self.client.get(url).json()["weeks"]
+        self.assertEqual([w["gameweek"] for w in weeks], [1, 2, 3])
+        self.assertEqual([w["status"] for w in weeks], ["final", "provisional", "missing"])
+        self.assertEqual([w["average_entry_score"] for w in weeks], [0, None, 45])
+        self.assertNotIn("score", weeks[2])
+        for row in weeks[:2]:
+            week = self.client.get(self.points + str(row["gameweek"]) + "/").json()
+            for key in ("chip", "status", "transfer_hit"):
+                self.assertEqual(row[key], week[key])
+            self.assertEqual(row["score"], {key: week["score"][key] for key in ("total", "incomplete", "chip_gain")})
+        self.assertEqual(self.client.put(url, {}, format="json").status_code, 405)
+        self.assertEqual(list(GameweekLineup.objects.order_by("pk").values()), before)
+        self.assertEqual(self.client.get(self.url + "lineup/2025/season/").status_code, 409)
+
+    def test_season_distinguishes_incomplete_awaiting_and_unavailable_and_recovers(self):
+        live = self.historical_setup()
+        for gw in (2, 3):
+            GameweekLineup.objects.create(squad_id=2026, gameweek=gw, picks=self.picks)
+        url = self.url + "lineup/2026/season/"
+        missing = live["elements"].pop(0)
+        del self.payloads["event/2/live/"]
+        first, second, third = self.client.get(url).json()["weeks"]
+        self.assertTrue(first["score"]["incomplete"])
+        self.assertEqual(second["status"], "unavailable")
+        self.assertEqual(third["status"], "awaiting")
+        live["elements"].append(missing)
+        self.payloads["event/2/live/"] = live
+        refreshed = self.client.get(url).json()["weeks"]
+        self.assertFalse(refreshed[0]["score"]["incomplete"])
+        self.assertEqual(refreshed[1]["status"], "final")
+        with patch("toptenpercent.lineups.timezone.now", return_value=datetime.fromisoformat("2026-08-20T00:00:00Z")):
+            self.assertEqual(self.client.get(url).json(), {"weeks": []})
+        with patch("toptenpercent.lineups.season_fixtures", side_effect=ValueError):
+            self.assertEqual(self.client.get(url).status_code, 502)
 
     def test_database_enforces_each_chip_once_per_half(self):
         self.historical_setup()

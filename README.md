@@ -74,6 +74,13 @@ limit uses current catalog clubs, which may differ from that week.
 Choose **Preview result**, check automatic changes, then save that week
 only. Current picks, balances, transfers and other weeks stay unchanged.
 
+Open **Season** for weekly net points and the FPL average.
+The total includes saved chips and provisional scores, with transfer hits
+deducted once. Missing lineups and incomplete results stay out of the total.
+Only weeks with both scores count towards the difference. Select a chart
+week or history row to open **Points**. Reopen **Season** or use its
+**Refresh** button to update the scores.
+
 ## Development
 
 For frontend live reload, use Compose 2.39.4+ and stop the app first.

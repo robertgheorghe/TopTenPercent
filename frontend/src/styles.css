@@ -1132,7 +1132,7 @@ footer {
     min-height: 58px;
   }
 }
-@media (max-width: 680px) {
+@media (max-width: 740px) {
   .mast {
     height: auto;
   }
@@ -1149,6 +1149,8 @@ footer {
   .meta button {
     margin: 0;
   }
+}
+@media (max-width: 680px) {
   .budget {
     padding: 10px 12px;
     gap: 8px;
@@ -1252,9 +1254,14 @@ footer {
     padding-block: 14px;
   }
 }
-@media (max-width: 380px) {
+@media (max-width: 420px) {
   .mast [data-slot="tabs-list"] { gap: 7px; }
   .mast [role="tab"] { font-size: 12px; }
+}
+@media (max-width: 360px) {
+  .mast [role="tab"] { white-space: normal; line-height: 1.15; }
+}
+@media (max-width: 380px) {
   .plate b,
   .plate small {
     font-size: 11px;

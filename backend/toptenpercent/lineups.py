@@ -1,4 +1,5 @@
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from http.client import HTTPException
 
@@ -44,12 +45,12 @@ def calendar(season):
     return bootstrap, events
 
 
-def fixture_list(catalog, bootstrap, events, gw):
+def season_fixtures(catalog, bootstrap, events):
     # Only a complete season can distinguish a blank from a missing match.
     rows = official(catalog.season, "fixtures/", 60)
     coverage = PlayerCatalog.objects.values_list("scouting__coverage", flat=True).get(pk=catalog.pk)
     by_week, _ = schedule(rows, events, club_names(bootstrap["teams"]), coverage or {})
-    return by_week[gw]
+    return by_week
 
 
 def current_catalog(season, *, lock=False):
@@ -162,7 +163,7 @@ def lineup(request, season):
             **response, "lineup": picks, "saved": saved, "squad_changed": bool(record and not saved),
             "chip": record.chip if record else "", "used_chips": other_chips(season, gw),
             "revision": record.revision if record else 0, "squad_revision": squad.revision,
-            **pick_context(owned, fixture_list(catalog, bootstrap, events, gw), bootstrap),
+            **pick_context(owned, season_fixtures(catalog, bootstrap, events)[gw], bootstrap),
         })
     except (OSError, HTTPException, KeyError, TypeError, ValueError, AttributeError):
         return Response({"detail": "Couldn’t verify the FPL deadline or fixtures. Try again."}, status=502)
@@ -219,8 +220,9 @@ def historical_picks(data, record, positions, catalog):
     return validate_lineup(data, owned, positions)
 
 
-def scored_week(catalog, bootstrap, events, gw, picks, positions, chip):
-    fixtures = fixture_list(catalog, bootstrap, events, gw)
+def scored_week(catalog, bootstrap, events, gw, picks, positions, chip, *, fixtures=None):
+    if fixtures is None:
+        fixtures = season_fixtures(catalog, bootstrap, events)[gw]
     started = any(f.get("started") is True or f.get("finished") is True for f in fixtures.values())
     event = events[gw]
     final = event.get("data_checked") is True and event.get("finished") is True and all(
@@ -233,6 +235,45 @@ def scored_week(catalog, bootstrap, events, gw, picks, positions, chip):
         "status": "final" if final else "provisional" if started else "awaiting",
         "score": lineup_points(picks, positions, results, final, chip) if picks["captain"] else None,
     }
+
+
+@api_view(["GET"])
+def season_points(request, season):
+    catalog = current_catalog(season)
+    if catalog is None:
+        return Response({"detail": "The active season changed. Reload the page."}, status=409)
+    try:
+        bootstrap, events = calendar(season)
+        _, latest = gameweek_window(events, timezone.now())
+        if not latest:
+            return Response({"weeks": []})
+        records = {r.gameweek: r for r in GameweekLineup.objects.filter(
+            squad_id=season, gameweek__lte=latest["id"],
+        )}
+        fixtures = season_fixtures(catalog, bootstrap, events) if records else {}
+        positions = {player["id"]: player["position"] for player in catalog.players}
+    except (OSError, HTTPException, KeyError, TypeError, ValueError, AttributeError):
+        return Response({"detail": "Couldn’t verify the FPL calendar or fixtures. Try again."}, status=502)
+
+    def summary(gw):
+        row = {"gameweek": gw, "average_entry_score": integer(events[gw].get("average_entry_score"), 0)}
+        record = records.get(gw)
+        if not record:
+            return {**row, "status": "missing"}
+        row.update(chip=record.chip, transfer_hit=record.transfer_hit)
+        try:
+            week = scored_week(catalog, bootstrap, events, gw, record.picks, positions, record.chip,
+                               fixtures=fixtures[gw])
+            score = week["score"]
+            return {**row, "status": week["status"],
+                    "score": {key: score[key] for key in ("total", "incomplete", "chip_gain")}}
+        except (OSError, HTTPException, KeyError, TypeError, ValueError, AttributeError):
+            # One failed event feed must not erase the other weeks or imply zero points.
+            return {**row, "status": "unavailable"}
+
+    # All database reads and schedule validation happen once, before the event requests.
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        return Response({"weeks": list(pool.map(summary, range(1, latest["id"] + 1)))})
 
 
 def conflict():

@@ -1,0 +1,124 @@
+.season-panel { width: min(100%, 1080px); margin-inline: auto; padding-block: 8px 20px; }
+.history-title, .history-title button, .reading, .legend, .legend span, .season-history th button, .score-top, .coverage { display: flex; align-items: center; }
+.history-title button { min-height: 36px; font-weight: 650; font-size: 13px; color: var(--blue); gap: 6px; }
+.history-title button:disabled { color: var(--quiet); }
+.history-title button:hover, .addition button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.season-history svg, .reading svg { width: 15px; height: 15px; flex-shrink: 0; }
+.reading { width: 100%; }
+.addition>div { display: flex; justify-content: end; gap: 4px; flex-wrap: wrap; }
+.addition { max-width: 60%; }
+.season-history th span { overflow-wrap: anywhere; }
+.season-view { display: grid; grid-template-columns: 1.04fr 1fr; gap: 42px; padding-block: 20px; font-size: 14px; align-items: start; }
+.season-view h2 { font-size: 21px; }
+.overview, .season-history { min-width: 0; }
+.season-score { background: var(--ink); border-radius: 14px; color: #dae4f6; padding: 20px 24px 17px; }
+.score-top { justify-content: space-between; align-items: end; }
+.score-top h1 { font-size: 16px; letter-spacing: -.02em; color: white; font-weight: 630; }
+.score-top strong { display: block; color: #27f8a0; font-size: 52px; line-height: 1.12; letter-spacing: -.04em; font-weight: 790; margin-top: 3px; }
+.addition { text-align: right; margin-bottom: 6px; font-size: 14px; }
+.addition b { display: flex; align-items: center; justify-content: end; gap: 6px; margin-bottom: 5px; color: #27f8a0; }
+.addition b[data-live]::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.addition button { color: white; font-weight: 650; }
+.season-score dl { display: flex; justify-content: space-between; border-top: 1px solid #405067; padding-top: 13px; margin-top: 13px; }
+.season-score dt { font-size: 13px; font-weight: 560; }
+.season-score dd { font-size: 23px; font-weight: 735; color: white; letter-spacing: -.03em; }
+.coverage { gap: 10px; font-size: 13px; color: #086952; margin-top: 14px; align-items: flex-start; padding: 12px 14px; background: #e6f9f0; border-radius: 9px; }
+.coverage[data-warning=true] { background: #fff5da; color: #724005; }
+.coverage svg { width: 17px; height: 17px; flex: none; margin-top: 1px; }
+.coverage p { margin-top: 3px; }
+.coverage button { font-weight: 680; text-decoration: underline; text-underline-offset: 2px; }
+.performance { margin-top: 32px; }
+.legend { gap: 22px; color: var(--quiet); font-size: 13px; font-weight: 590; margin-top: 12px; }
+.legend span { gap: 7px; }
+.legend span::before { content: ""; width: 24px; border-top: 3px solid var(--blue); }
+.legend span+span::before { border-top: 2px dashed #8552b3; }
+.plot { position: relative; margin: 16px 0 10px; }
+.plot svg { display: block; overflow: visible; }
+.plot text { font-size: 12px; fill: var(--quiet); font-weight: 540; }
+.plot text.gap { fill: #934d00; font-weight: 800; }
+.plot text.current { fill: var(--blue); font-weight: 800; }
+.plot .net { color: var(--blue); }
+.plot .average { color: #8552b3; }
+.target { position: absolute; top: 0; bottom: 0; }
+.target:focus-visible { outline-offset: -1px; border-radius: 6px; }
+.reading { background: #f0f5ff; min-height: 48px; border-radius: 9px; padding: 0 15px; gap: 12px; }
+.reading:hover { background: #e2ecff; }
+.reading span, .reading small { color: var(--quiet); font-size: 13px; }
+.reading strong { margin-left: auto; font-size: 16px; }
+.reading svg { color: var(--blue); }
+.rule-note { margin-top: 14px; font-size: 13px; color: var(--quiet); line-height: 1.55; max-width: 64ch; }
+.history-title { justify-content: space-between; margin-bottom: 6px; }
+.season-history table { width: 100%; text-align: right; font-size: 14px; white-space: nowrap; }
+.season-history thead th { padding-bottom: 9px; font-size: 12px; color: var(--quiet); font-weight: 620; }
+.season-history tr { position: relative; border-bottom: 1px solid var(--rule); }
+.season-history th:first-child { text-align: left; padding-left: 9px; }
+.season-history thead th:nth-child(6), .season-history td:nth-child(6) { text-align: center; width: 16%; padding-left: 10px; }
+.season-history tbody tr { height: 40px; }
+.season-history tbody th { width: 29%; }
+.season-history th button { gap: 10px; text-align: left; width: 100%; font-weight: 730; }
+.season-history th button::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+.season-history th button:focus-visible { outline: none; }
+.season-history th button:focus-visible::after { outline: var(--focus); }
+.season-history th span { white-space: normal; line-height: 1.15; font-size: 12px; color: var(--quiet); font-weight: 490; margin-left: auto; width: calc(100% - 28px); }
+.season-history [data-state=Provisional] th span { color: #00734e; font-weight: 720; }
+.season-history tr:not([data-state=Final], [data-state=Provisional]) th span, .season-history .charged { color: #884702; font-weight: 650; }
+.season-history td:is(:nth-child(3), :nth-child(5):not(.charged), :nth-child(6), :last-child) { color: var(--quiet); }
+.season-history td:last-child { width: 20px; }
+.season-history td:nth-child(4) { width: 11%; }
+.season-history td:nth-child(5) { width: 10%; }
+.season-history td strong { font-size: 15px; font-weight: 755; }
+.season-history tbody tr[data-active] { background: #eff4ff; }
+.season-history tbody tr:hover { background: #e6efff; }
+.season-history tbody tr[data-active] th, .season-history tbody tr[data-active] td:last-child { color: var(--blue); }
+.played { display: inline-flex; align-items: center; vertical-align: middle; gap: 4px; color: #164edc; font-weight: 730; font-size: 13px; }
+.difference[data-sign="1"] { color: #00714c; }
+.difference[data-sign="-1"] { color: #ad370d; }
+@media (max-width: 1070px) {
+  .season-view { gap: 26px; grid-template-columns: 1fr 1.05fr; }
+  .season-history th button { gap: 5px; }
+  .season-history th span { width: calc(100% - 22px); }
+  .season-history tbody th { width: 31%; }
+  .season-history thead th:nth-child(6), .season-history td:nth-child(6) { padding-left: 4px; }
+}
+@media (max-width: 960px) {
+  .season-view { display: block; padding-top: 22px; }
+  .season-history { margin-top: 28px; }
+}
+@media (max-width: 640px) {
+  .season-view { padding-top: 16px; }
+  .season-view h2 { font-size: 19px; }
+  .season-score { padding: 14px 16px 12px; }
+  .score-top h1 { font-size: 14px; }
+  .score-top strong { font-size: 40px; }
+  .addition { font-size: 12px; margin-bottom: 4px; }
+  .season-score dl { padding-top: 9px; margin-top: 9px; }
+  .season-score dt { font-size: 12px; }
+  .season-score dd { font-size: 20px; }
+  .coverage { font-size: 12px; gap: 7px; padding: 10px; margin-top: 10px; }
+  .coverage svg { width: 15px; height: 15px; }
+  .performance, .season-history { margin-top: 22px; }
+  .legend { font-size: 12px; margin-top: 8px; }
+  .plot { margin: 10px 0 4px; }
+  .reading { gap: 8px; padding: 0 10px; font-size: 13px; min-height: 42px; }
+  .reading span, .reading small, .rule-note { font-size: 12px; }
+  .reading strong { font-size: 14px; }
+  .rule-note { margin-top: 9px; }
+  .season-history table { font-size: 13px; }
+  .season-history th:first-child { padding-left: 4px; }
+  .season-history th span { font-size: 11px; width: calc(100% - 20px); }
+  .season-history td:last-child { width: 14px; }
+  .season-history td strong { font-size: 14px; }
+  .season-history tbody tr { height: 44px; }
+  .season-history tbody th { width: 30%; }
+  .season-history thead th { font-size: 11px; }
+  .season-history .played { gap: 2px; font-size: 12px; }
+  .season-history .played svg { width: 13px; }
+}
+@media (max-width: 370px) {
+  .addition { font-size: 11px; }
+  .season-history th span { white-space: normal; line-height: 1.1; }
+  .season-history tbody th { width: 29%; }
+  .season-history .played svg { display: none; }
+  .season-history thead th:nth-child(6), .season-history td:nth-child(6) { width: 13%; }
+  .reading { gap: 6px; }
+}

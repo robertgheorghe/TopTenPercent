@@ -8,7 +8,43 @@ import {
 } from "../src/scouting.js";
 import { amountError, toMillions, toTenths, valuation } from "../src/prices.js";
 import { actualPlan, historyBatches, planBalance, projectPlan, restorePlan, transferImpact } from "../src/plan.js";
-import { lineupProgress, pointsLabel, reviseSelection, selectedPoints } from "../src/points.js";
+import { lineupProgress, pointsLabel, reviseSelection, seasonSummary, selectedPoints } from "../src/points.js";
+
+test("season counts saved chips within lineup totals, deducts hits once and replaces provisional scores", () => {
+  const weeks = [
+    { gameweek: 1, status: "final", chip: "bb", score: { total: 76, chip_gain: 22 }, transfer_hit: 4, average_entry_score: 49 },
+    { gameweek: 2, status: "missing", average_entry_score: 50 },
+    { gameweek: 3, status: "final", score: { total: 45, incomplete: true }, transfer_hit: 8, average_entry_score: 47 },
+    { gameweek: 4, status: "provisional", chip: "tc", score: { total: 39, chip_gain: 6 }, transfer_hit: 0, average_entry_score: 42 },
+  ];
+  const season = seasonSummary(weeks);
+  assert.deepEqual(season.rows.map(row => row.net), [72, null, null, 39]);
+  assert.deepEqual(season.rows.map(row => row.diff), [23, null, null, -3]);
+  assert.deepEqual(season.rows.map(row => row.state), ["Final", "Missing lineup", "Incomplete", "Provisional"]);
+  assert.deepEqual([season.total, season.confirmed, season.gain, season.hits, season.difference], [111, 72, 28, 4, 20]);
+  weeks[3].status = "final";
+  weeks[3].score.total = 44;
+  const updated = seasonSummary(weeks);
+  assert.equal(updated.total, 116);
+  assert.equal(updated.confirmed, 116);
+  assert.equal(updated.provisional.length, 0);
+});
+
+test("season distinguishes zero, negative points, unavailable averages and weeks without a score", () => {
+  const waiting = [
+    { gameweek: 1, status: "unavailable", transfer_hit: 4 },
+    { gameweek: 2, status: "awaiting", score: { total: null, incomplete: true }, transfer_hit: 0 },
+  ];
+  const empty = seasonSummary(waiting);
+  assert.deepEqual(empty.rows.map(row => row.state), ["Unavailable", "Awaiting kickoff"]);
+  assert.deepEqual([empty.total, empty.hits, empty.gain, empty.difference], [null, null, null, null]);
+  const season = seasonSummary([...waiting,
+    { gameweek: 3, status: "final", score: { total: 4 }, transfer_hit: 4, average_entry_score: 0 },
+    { gameweek: 4, status: "final", score: { total: -1 }, transfer_hit: 4, average_entry_score: null },
+  ]);
+  assert.deepEqual(season.rows.map(row => row.net), [null, null, 0, -5]);
+  assert.deepEqual([season.total, season.difference, season.paired.length], [-5, 0, 1]);
+});
 
 test("historical editing shows the original XI without autosubs or vice fallback", () => {
   const lineup = { starters: [1, 2, 3], bench: [4], captain: 1, vice: 2 };

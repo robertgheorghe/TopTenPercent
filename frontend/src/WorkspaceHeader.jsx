@@ -24,6 +24,7 @@ export default function WorkspaceHeader({
           <TabsTrigger value="current-squad">Current squad</TabsTrigger>
           <TabsTrigger value="transfers">Transfers</TabsTrigger>
           <TabsTrigger value="values">Player values</TabsTrigger>
+          <TabsTrigger value="season">Season</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
         <div className="meta">

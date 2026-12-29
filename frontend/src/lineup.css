@@ -265,6 +265,19 @@
   background: #00955b;
 }
 .points-incomplete { margin-bottom: 10px; font-size: 13px; color: var(--quiet); }
+.week-net {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin: -6px 0 8px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+.week-net b { color: var(--ink); }
+.week-net button { min-height: 32px; color: var(--blue); font-weight: 650; }
+.week-net button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .points-scoreboard {
   display: grid;
   grid-template-columns: auto auto auto 1fr;

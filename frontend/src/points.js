@@ -1,3 +1,31 @@
+// The server has already applied captaincy, chips and any confirmed automatic changes.
+export function netPoints(score, hit) {
+  return score?.total == null || score.incomplete || hit == null ? null : score.total - hit;
+}
+
+export function seasonSummary(weeks) {
+  const rows = weeks.map(week => {
+    const { gameweek: gw, status, score, transfer_hit: hit, average_entry_score: average, chip } = week;
+    const net = ["final", "provisional"].includes(status) ? netPoints(score, hit) : null;
+    const state = status === "missing" ? "Missing lineup" : status === "awaiting" ? "Awaiting kickoff"
+      : status === "unavailable" ? "Unavailable" : net == null ? "Incomplete"
+      : status === "final" ? "Final" : "Provisional";
+    const diff = net != null && average != null ? net - average : null;
+    return { gw, state, net, average, diff, chip, hit, gain: score?.chip_gain ?? 0 };
+  });
+  const included = rows.filter(row => row.net != null);
+  const excluded = rows.filter(row => row.net == null);
+  const confirmed = included.filter(row => row.state === "Final");
+  const provisional = included.filter(row => row.state === "Provisional");
+  const paired = included.filter(row => row.diff != null);
+  const sum = (items, key) => items.length ? items.reduce((total, row) => total + row[key], 0) : null;
+  return {
+    rows, included, excluded, provisional, paired,
+    total: sum(included, "net"), confirmed: sum(confirmed, "net"),
+    gain: sum(included, "gain"), hits: sum(included, "hit"), difference: sum(paired, "diff"),
+  };
+}
+
 export function matchState(match) {
   if (match.finished || match.finished_provisional) return "finished";
   return match.started ? "live" : "upcoming";

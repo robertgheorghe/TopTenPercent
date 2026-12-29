@@ -20,10 +20,11 @@ import { ShirtDefinitions } from "./Shirt.jsx";
 import PlayerDetails from "./PlayerDetails.jsx";
 
 const CurrentLineup = lazy(() => import("./CurrentLineup.jsx"));
+const SeasonPanel = lazy(() => import("./CurrentLineup.jsx").then(module => ({ default: module.SeasonPanel })));
 const LineupReminder = lazy(() => import("./CurrentLineup.jsx").then(module => ({ default: module.LineupReminder })));
 
 const workspaceTabKey = "toptenpercent.workspaceTab";
-const workspaceTabs = ["current-squad", "transfers", "values", "history"];
+const workspaceTabs = ["current-squad", "transfers", "values", "season", "history"];
 
 function loadWorkspaceTab() {
   try {
@@ -60,6 +61,9 @@ function SquadForm({ catalog, squad }) {
   const [notice, setNotice] = useState("");
   const [checkLineup, setCheckLineup] = useState(false);
   const [lineupTab, setLineupTab] = useState("pick");
+  const [requestedWeek, setRequestedWeek] = useState(null);
+  const [historyVersion, setHistoryVersion] = useState(0);
+  const seasonScroll = useRef(0);
   const [error, setError] = useState("");
   const [active, setActive] = useState(null);
   const [tab, setTab] = useState(loadWorkspaceTab);
@@ -352,6 +356,19 @@ function SquadForm({ catalog, squad }) {
     setTab(nextTab);
   }
 
+  function openWeek(week) {
+    seasonScroll.current = tab === "season" ? window.scrollY : 0;
+    setRequestedWeek(week);
+    setLineupTab("points");
+    navigate("current-squad");
+    window.scrollTo(0, 0);
+  }
+
+  function returnToSeason() {
+    navigate("season");
+    requestAnimationFrame(() => window.scrollTo(0, seasonScroll.current));
+  }
+
   return (
     <Tabs value={tab} onValueChange={navigate}>
       <ShirtDefinitions />
@@ -380,6 +397,12 @@ function SquadForm({ catalog, squad }) {
               <CurrentLineup
                 tab={lineupTab}
                 onTab={setLineupTab}
+                requestedWeek={requestedWeek}
+                clearRequest={setRequestedWeek}
+                onOpen={openWeek}
+                onSeason={returnToSeason}
+                historyVersion={historyVersion}
+                onSaved={() => setHistoryVersion(version => version + 1)}
                 season={catalog.season}
                 revision={saved?.revision}
                 players={playersById}
@@ -400,6 +423,13 @@ function SquadForm({ catalog, squad }) {
               onAction={() => openTransfersFor(detailSlot)}
             />
           )}
+        </TabsContent>
+        <TabsContent value="season" keepMounted>
+          <Activity mode={tab === "season" ? "visible" : "hidden"}>
+            <Suspense fallback={<p role="status">Loading season points…</p>}>
+              <SeasonPanel season={catalog.season} historyVersion={historyVersion} onOpen={openWeek} />
+            </Suspense>
+          </Activity>
         </TabsContent>
         <TabsContent value="transfers" keepMounted>
           {checkLineup && !dirty && (

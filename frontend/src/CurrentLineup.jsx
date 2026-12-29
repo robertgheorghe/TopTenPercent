@@ -6,7 +6,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { requestJSON } from "./api.js";
 import { PitchMarkings } from "./Pitch.jsx";
 import { availabilityInfo, lineupMissingPlayer } from "./scouting.js";
-import { lineupProgress, matchState, opponentLabel, pointsLabel, reviseSelection, selectedPoints } from "./points.js";
+import { lineupProgress, matchState, netPoints, opponentLabel, pointsLabel, reviseSelection, selectedPoints } from "./points.js";
+import SeasonPoints from "./SeasonPoints.jsx";
 import {
   AutomaticChanges, Changes, EmptyWeek, ManualSquad, roles, SavedSelections, ScoreChange, WeekDialog, WeekSelector,
 } from "./HistoricalLineup.jsx";
@@ -20,7 +21,7 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
   day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZoneName: "short",
 });
 
-function useGameweek(url, revision, refreshInterval, paused = false) {
+function useGameweek(url, revision, refreshInterval, paused = false, timeout = 15000) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -32,7 +33,7 @@ function useGameweek(url, revision, refreshInterval, paused = false) {
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    requestJSON(url, { signal: controller.signal, timeout: 15000 })
+    requestJSON(url, { signal: controller.signal, timeout })
       .then((payload) => {
         if (!controller.signal.aborted) setData({ ...payload, receivedAt: Date.now() });
       })
@@ -43,7 +44,7 @@ function useGameweek(url, revision, refreshInterval, paused = false) {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [url, revision, attempt, paused]);
+  }, [url, revision, attempt, paused, timeout]);
 
   useEffect(() => {
     if (!refreshInterval || paused) return;
@@ -586,7 +587,7 @@ function DoubleFixtures({ results, players }) {
   );
 }
 
-function GameweekPoints({ url, players, onPlayer, target, onWeek, onPick, onSaved, upcoming, requestedWeek, clearRequest }) {
+function GameweekPoints({ url, players, onPlayer, target, onWeek, onPick, onSeason, onSaved, upcoming, requestedWeek, clearRequest }) {
   const [mode, setMode] = useState("view");
   const [chipDraft, setChipDraft] = useState(null);
   const [ids, setIds] = useState([]);
@@ -599,8 +600,8 @@ function GameweekPoints({ url, players, onPlayer, target, onWeek, onPick, onSave
   const selection = useSelection(null, players);
   const { lineup: draft, selected, error: swapError, exchange, choose, assign, reset } = selection;
   const endpoint = target ? url + target + "/" : url;
-  const { data, setData, error, loading, refresh } = useGameweek(endpoint, null, pending ? null : 60_000, !view);
-  const busy = !!pending || loading;
+  const { data, setData, error, loading, refresh } = useGameweek(endpoint, null, pending ? null : 60_000, !view || !!requestedWeek);
+  const busy = !!pending || (loading && !requestedWeek);
   const gw = data?.gameweek;
   const saved = data?.lineup;
   const picks = view ? saved : draft;
@@ -615,6 +616,7 @@ function GameweekPoints({ url, players, onPlayer, target, onWeek, onPick, onSave
   const chipOnly = preview && !lineupDirty;
   const used = data?.used_chips?.[chip];
   const hit = pending?.transfer_hit ?? data?.transfer_hit;
+  const net = netPoints(score, hit);
   const valid = draft?.captain && draft?.vice && draft.captain !== draft.vice;
 
   function transition(next, lineup = null) {
@@ -638,7 +640,7 @@ function GameweekPoints({ url, players, onPlayer, target, onWeek, onPick, onSave
     if (next !== gw) onWeek(next);
   }
 
-  // Opening a recorded week from Pick Team must respect any unfinished history edit.
+  // Both Season and Pick Team must respect any unfinished history edit.
   useEffect(() => {
     if (requestedWeek && !busy) {
       clearRequest(null);
@@ -684,6 +686,7 @@ function GameweekPoints({ url, players, onPlayer, target, onWeek, onPick, onSave
       const response = await requestJSON(url + gw + "/", { method, body, timeout: 20000 });
       if (action === "hits") {
         setData(current => ({ ...current, transfer_hit: response.transfer_hit }));
+        onSaved();
       } else if (action === "save") {
         setData(response);
         onSaved();
@@ -764,8 +767,9 @@ function GameweekPoints({ url, players, onPlayer, target, onWeek, onPick, onSave
       <div className="week-status points-heading">
         <h2>{build ? "Choose your 15" : edit ? "Edit lineup" : preview ? "Preview" : "Points"}</h2>
         <p role="status" data-live={live || undefined}>{status}{pending?.action === "hits" && " · Saving…"}</p>
-        {view ? <div className="week-mobile">{editButton}</div> :
-          <Button variant="ghost" disabled={busy} onClick={() => leave(gw)}>{preview ? "Discard" : "Cancel"}</Button>}
+        {!view ? <Button variant="ghost" disabled={busy} onClick={() => leave(gw)}>{preview ? "Discard" : "Cancel"}</Button>
+          : saved ? <div className="week-mobile">{editButton}</div>
+          : <Button variant="ghost" onClick={onSeason}>Back to season</Button>}
       </div>
       {notice && <p className="week-notice" role="status"><Check /> {notice}</p>}
       {view && (error || failure) && <p className="error" role="alert">{failure || error}</p>}
@@ -779,6 +783,13 @@ function GameweekPoints({ url, players, onPlayer, target, onWeek, onPick, onSave
           <div>
             <Scoreboard score={score} results={results} average={(review ?? data).average_entry_score}
               chip={chip} players={players} />
+            {view && <div className="week-net">
+              <span>{net == null ? "Excluded from season points until scores are available." : <>
+                {hit ? `Lineup ${score.total} − ${hit} for transfers = ` : ""}
+                <b>{net} net points</b>{!hit && " · No hits"}{comparing && " · Preview only"}
+              </>}</span>
+              <button onClick={onSeason}>Back to season</button>
+            </div>}
             {chipOnly && <div className="chip-preview">
               <span>{review.before.total ?? "—"} → {score.total ?? "—"} pts</span>
               <button disabled={busy} onClick={() => transition("edit", draft)}>Edit lineup</button>
@@ -817,7 +828,6 @@ function GameweekPoints({ url, players, onPlayer, target, onWeek, onPick, onSave
                 <SavedSelections lineup={saved} players={players} />
               </div>
               {view && automatic}
-              <p className="lineup-notes">Hits are recorded separately from lineup points.</p>
             </>}
             {edit && <>
               <h2>Captaincy</h2>
@@ -862,11 +872,19 @@ function GameweekPoints({ url, players, onPlayer, target, onWeek, onPick, onSave
   );
 }
 
-export default function CurrentLineup({ season, revision, players, onPlayer, onTransfers, dirty, tab, onTab }) {
+export function SeasonPanel({ season, historyVersion, onOpen }) {
+  const seasonData = useGameweek(`/api/squad/lineup/${season}/season/`, historyVersion, null, false, 50000);
+  return <section className="season-panel" aria-label="Season points">
+    <SeasonPoints {...seasonData} onOpen={onOpen} />
+  </section>;
+}
+
+export default function CurrentLineup({
+  season, revision, players, onPlayer, onTransfers, dirty, tab, onTab,
+  requestedWeek, clearRequest, onOpen, onSeason, historyVersion, onSaved,
+}) {
   const url = `/api/squad/lineup/${season}/`;
   const [target, setTarget] = useState(null);
-  const [requestedWeek, setRequestedWeek] = useState(null);
-  const [historyVersion, setHistoryVersion] = useState(0);
   const [upcoming, setUpcoming] = useState(null);
   return (
     <section className="current-lineup" aria-label="Current squad" data-points={tab === "points" || undefined}>
@@ -878,13 +896,13 @@ export default function CurrentLineup({ season, revision, players, onPlayer, onT
         <TabsContent value="pick" keepMounted>
           <PickTeam key={revision} url={url} revision={revision} players={players} onPlayer={onPlayer} onTransfers={onTransfers}
             dirty={dirty} historyVersion={historyVersion} onSaved={setUpcoming}
-            onOpen={week => { setRequestedWeek(week); onTab("points"); }} />
+            onOpen={onOpen} />
         </TabsContent>
         <TabsContent value="points" keepMounted>
           <Activity mode={tab === "points" ? "visible" : "hidden"}>
             <GameweekPoints key={target} target={target} onWeek={setTarget}
-              onPick={() => onTab("pick")} onSaved={() => setHistoryVersion(version => version + 1)}
-              requestedWeek={requestedWeek} clearRequest={setRequestedWeek} upcoming={upcoming}
+              onPick={() => onTab("pick")} onSeason={onSeason} onSaved={onSaved}
+              requestedWeek={requestedWeek} clearRequest={clearRequest} upcoming={upcoming}
               url={url + "points/"} players={players} onPlayer={onPlayer} />
           </Activity>
         </TabsContent>
