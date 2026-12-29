@@ -19,10 +19,17 @@ test("historical editing shows the original XI without autosubs or vice fallback
     4: { points: -1, minutes: 30, participated: true },
   };
   assert.deepEqual(selectedPoints(lineup, results), {
-    ...lineup, captain: null, total: 6, bench_total: -1, incomplete: true,
+    ...lineup, captain: null, total: 6, bench_total: -1, incomplete: true, chip_gain: null,
   });
   assert.equal(selectedPoints({ ...lineup, captain: 2 }, results).total, 12);
   assert.equal(selectedPoints({ ...lineup, bench: [3] }, results).bench_total, null);
+  assert.equal(selectedPoints(lineup, results, "tc").total, 6);
+  assert.equal(selectedPoints(lineup, results, "bb").chip_gain, null);
+  results[3] = { points: 0, minutes: 90, participated: true };
+  const boost = selectedPoints(lineup, results, "bb");
+  assert.deepEqual([boost.total, boost.chip_gain], [5, -1]);
+  const triple = selectedPoints({ ...lineup, captain: 2 }, results, "tc");
+  assert.deepEqual([triple.total, triple.chip_gain], [18, 6]);
 });
 
 test("manual squad revisions preserve unaffected bench order and clear removed captains", () => {
@@ -56,11 +63,11 @@ test("Points uses match status independently of minutes and doubles only known s
   assert.equal(pointsLabel(result).text, "vs ARS");
   match.started = true;
   assert.equal(pointsLabel(result).text, "LIVE · 0");
-  assert.equal(pointsLabel({ ...result, points: null }, true).text, "LIVE · —");
+  assert.equal(pointsLabel({ ...result, points: null }, 3).text, "LIVE · —");
   match.finished_provisional = true;
   assert.equal(pointsLabel(result).text, "FT · DNP");
   assert.equal(pointsLabel({ ...result, participated: true }).text, "FT · 0");
-  assert.equal(pointsLabel({ ...result, participated: true, points: 3 }, true).text, "FT · 6");
+  assert.equal(pointsLabel({ ...result, participated: true, points: 3 }, 2).text, "FT · 6");
   assert.equal(pointsLabel({ matches: [], blank: true }).text, "Blank");
   assert.equal(pointsLabel({ matches: [], points: null }).text, "No data");
 });
@@ -79,7 +86,8 @@ test("Points keeps the next opponent and the gameweek total in a double", () => 
   assert.equal(pointsLabel(result).text, "LIVE · 3");
   assert.equal(pointsLabel(result).next, undefined);
   second.finished = true;
-  assert.equal(pointsLabel(result, true).text, "FT · 6");
+  assert.equal(pointsLabel(result, 2).text, "FT · 6");
+  assert.equal(pointsLabel(result, 3).text, "FT · 9");
 });
 
 const players = currentPlayers(["ARS", "ARS", "ARS", "EVE", "ARS", "FUL", "MCI", "BOU", "LIV"]

@@ -47,8 +47,14 @@ class GameweekLineup(models.Model):
     pick_team_picks = models.JSONField(null=True)
     revision = models.PositiveIntegerField(default=1)
     transfer_hit = models.PositiveIntegerField(default=0)
+    chip = models.CharField(max_length=2, blank=True, default="")
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["squad", "gameweek"], name="unique_squad_gameweek_lineup"),
+            models.CheckConstraint(condition=models.Q(chip__in=["", "bb", "tc"]), name="valid_lineup_chip"),
+            models.UniqueConstraint(fields=["squad", "chip"], condition=models.Q(gameweek__lte=19) & ~models.Q(chip=""),
+                                    name="unique_first_half_chip"),
+            models.UniqueConstraint(fields=["squad", "chip"], condition=models.Q(gameweek__gte=20) & ~models.Q(chip=""),
+                                    name="unique_second_half_chip"),
         ]

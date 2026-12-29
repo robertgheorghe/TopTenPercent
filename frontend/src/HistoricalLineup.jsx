@@ -228,7 +228,7 @@ export function AutomaticChanges({ lineup, score, players }) {
       ))}
       {fallback && <p>{score.captain
         ? <><b>{name(score.captain)}</b> took over as captain from {name(lineup.captain)}.</>
-        : "Neither captain nor vice played. No points doubled."}</p>}
+        : "Neither captain nor vice played. No captain bonus."}</p>}
     </section>
   );
 }

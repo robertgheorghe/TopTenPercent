@@ -12,6 +12,7 @@ export async function requestJSON(url, { method = "GET", body, signal, timeout =
   if (!response.ok) {
     const error = new Error("Request failed");
     error.detail = data.detail;
+    error.usedChips = data.used_chips;
     throw error;
   }
   return data;

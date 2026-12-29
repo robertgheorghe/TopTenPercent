@@ -1,6 +1,6 @@
 import { Activity, useEffect, useRef, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
-import { ArrowLeftRight, ArrowRight, CalendarDays, Check, Pencil, RefreshCw, Shirt as ShirtIcon, Undo2 } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, CalendarDays, Check, Crown, Pencil, RefreshCw, Shirt as ShirtIcon, Undo2, UsersRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { requestJSON } from "./api.js";
@@ -168,14 +168,15 @@ function useLineupDrag(onDrop) {
   return { drag, start, move, end, click };
 }
 
-function LineupPitch({ lineup, players, onPlayer, subtitle, availability, selected, onSwap, onDrop, captain, vice }) {
+function LineupPitch({ lineup, players, onPlayer, subtitle, availability, selected, onSwap, onDrop, captain, vice, chip }) {
   const { drag, start, move, end, click } = useLineupDrag(onDrop);
   const draggedPlayer = drag && players.get(String(drag.player));
+  const triple = chip === "tc";
 
   function tile(id, benchIndex) {
     const player = players.get(String(id));
     const benchLabel = benchLabels[benchIndex];
-    const role = id === captain ? "Captain" : id === vice ? "Vice-captain" : "";
+    const role = id === captain ? (triple ? "Triple captain" : "Captain") : id === vice ? "Vice-captain" : "";
     const { text, state, next, description } = subtitle(id);
     const { warning, tone } = availabilityInfo(availability?.[id]);
     const accessibleValue = [description ?? text, next].filter(Boolean).join(", ");
@@ -199,7 +200,8 @@ function LineupPitch({ lineup, players, onPlayer, subtitle, availability, select
             onClick={() => onPlayer({ id, availability: availability?.[id] })}
           >
             <Shirt player={player} warningTone={tone} />
-            {role && <span className="lineup-role" aria-hidden="true">{id === captain ? "C" : "V"}</span>}
+            {role && <span className="lineup-role" data-triple={triple && id === captain || undefined}
+              aria-hidden="true">{id === captain ? (triple ? "3×" : "C") : "V"}</span>}
             <span className="lineup-plate" data-match={state}>
               <strong title={player.full_name}>{player.name}</strong>
               <small title={accessibleValue}>{text}</small>
@@ -243,8 +245,8 @@ function LineupPitch({ lineup, players, onPlayer, subtitle, availability, select
           </div>
         ))}
       </div>
-      <section className="lineup-bench" aria-label="Bench">
-        <h3>Bench</h3>
+      <section className="lineup-bench" aria-label="Bench" data-boost={chip === "bb" || undefined}>
+        <h3>Bench {chip === "bb" && <span>Bench Boost</span>}</h3>
         <div className="line lineup-row">{lineup.bench.map((id, index) => tile(id, index))}</div>
       </section>
       {draggedPlayer && (
@@ -320,15 +322,37 @@ function CaptainFields({ lineup, players, assign, disabled }) {
   ));
 }
 
-function LineupEditor({ data, players, onPlayer, onSave, url, expired }) {
+function ChipButtons({ chip, onChange, disabled }) {
+  return (
+    <div className="chip-buttons" role="group" aria-label="Gameweek chip">
+      {[["bb", "Bench Boost", UsersRound], ["tc", "Triple Captain", Crown]].map(([value, label, Icon]) => (
+        <button key={value} type="button" aria-pressed={chip === value} disabled={disabled}
+          title={chip === value ? "Turn off " + label : label} onClick={() => onChange(chip === value ? "" : value)}>
+          {chip === value ? <Check aria-hidden="true" /> : <Icon aria-hidden="true" />}{label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ChipConflict({ week, onOpen }) {
+  return week ? <div className="chip-conflict" role="status">
+    Already used in GW{week}. Remove it there first.
+    <button type="button" onClick={() => onOpen(week)}>Open GW{week} <ArrowRight /></button>
+  </div> : null;
+}
+
+function LineupEditor({ data, players, onPlayer, onSave, onOpen, onConflict, url, expired }) {
   const { lineup, selected, error, setError, exchange, choose, assign } = useSelection(data.lineup, players);
   const [saving, setSaving] = useState(false);
-  const dirty = JSON.stringify(lineup) !== JSON.stringify(data.lineup);
+  const [chip, setChip] = useState(data.chip);
+  const used = data.used_chips[chip];
+  const dirty = chip !== data.chip || JSON.stringify(lineup) !== JSON.stringify(data.lineup);
   const formation = positionsFor(lineup.starters, players).slice(1).join("–");
 
   async function save(event) {
     event.preventDefault();
-    if (saving || expired) return;
+    if (saving || expired || used) return;
     setError("");
     if (!lineup.captain || !lineup.vice || lineup.captain === lineup.vice) {
       setError("Choose two different starters as captain and vice-captain.");
@@ -337,11 +361,12 @@ function LineupEditor({ data, players, onPlayer, onSave, url, expired }) {
     setSaving(true);
     try {
       const saved = await requestJSON(url, { method: "PUT", timeout: 15000, body: {
-        ...lineup, gameweek: data.gameweek.id, revision: data.revision, squad_revision: data.squad_revision,
+        ...lineup, chip, gameweek: data.gameweek.id, revision: data.revision, squad_revision: data.squad_revision,
       } });
       onSave(saved);
     } catch (failure) {
-      setError(failure.detail || "Couldn’t save your lineup. Try again.");
+      if (failure.usedChips) onConflict(failure.usedChips);
+      else setError(failure.detail || "Couldn’t save your lineup. Try again.");
     } finally {
       setSaving(false);
     }
@@ -349,7 +374,9 @@ function LineupEditor({ data, players, onPlayer, onSave, url, expired }) {
 
   return (
     <form onSubmit={save} className="lineup-editor">
+      <ChipConflict week={used} onOpen={onOpen} />
       <div className="lineup-feedback">
+        <ChipButtons chip={chip} onChange={setChip} disabled={saving || expired} />
         {error && <p className="error" role="alert">{error}</p>}
         {data.squad_changed && <p role="status">Your saved squad changed. Review and save your lineup again.</p>}
         {!error && (
@@ -364,7 +391,7 @@ function LineupEditor({ data, players, onPlayer, onSave, url, expired }) {
       <LineupPitch
         lineup={lineup} players={players} onPlayer={onPlayer} selected={selected}
         onSwap={saving || expired ? null : choose} onDrop={saving || expired ? null : exchange}
-        captain={lineup.captain} vice={lineup.vice}
+        captain={lineup.captain} vice={lineup.vice} chip={chip}
         availability={data.availability}
         subtitle={(id) => ({ text: fixtureLabel(data.fixtures[id]) })}
       />
@@ -372,7 +399,7 @@ function LineupEditor({ data, players, onPlayer, onSave, url, expired }) {
         <CaptainFields lineup={lineup} players={players} assign={assign} disabled={saving || expired} />
         <Button
           type="submit"
-          disabled={saving || expired || (data.saved && !dirty)}
+          disabled={saving || expired || !!used || (data.saved && !dirty)}
         >
           {saving ? "Saving…" : "Save lineup"}
         </Button>
@@ -414,8 +441,8 @@ export function LineupReminder({ season, revision, onReview }) {
   );
 }
 
-function PickTeam({ url, revision, players, onPlayer, onTransfers, dirty }) {
-  const { data, setData, error, loading, refresh, expired } = useOpenLineup(url, revision);
+function PickTeam({ url, revision, players, onPlayer, onTransfers, dirty, onOpen, historyVersion, onSaved }) {
+  const { data, setData, error, loading, refresh, expired } = useOpenLineup(url, revision + "-" + historyVersion);
   if (lineupMissingPlayer(data?.lineup, players)) {
     return <p role="alert">New players are available. Reload the page to see your lineup.</p>;
   }
@@ -443,7 +470,11 @@ function PickTeam({ url, revision, players, onPlayer, onTransfers, dirty }) {
           <LineupEditor
             key={`${data.gameweek.id}-${data.squad_revision}-${data.revision}`}
             data={data} players={players} onPlayer={onPlayer} url={url} expired={expired || loading}
-            onSave={(saved) => setData({ ...data, ...saved, saved: true, squad_changed: false })}
+            onOpen={onOpen} onConflict={used => setData({ ...data, used_chips: used })}
+            onSave={saved => {
+              setData({ ...data, ...saved, saved: true, squad_changed: false });
+              onSaved({ gameweek: data.gameweek.id, chip: saved.chip });
+            }}
           />
         </Activity>
       )}
@@ -489,7 +520,24 @@ function HitEditor({ hit, onHit, busy }) {
 
 const progressLabels = { finished: "FT", live: "live", upcoming: "to play", blank: "blank", unknown: "unknown" };
 
-function Scoreboard({ score, results, average }) {
+function ChipCalculation({ chip, score, results, players }) {
+  const { total, bench_total: bench, captain, chip_gain: gain } = score;
+  let calculation;
+  if (score.incomplete) calculation = "Known points only";
+  else if (chip === "bb") calculation = `${total - bench} XI + ${bench} bench = ${total}`;
+  else if (captain) {
+    const raw = results[captain].points;
+    calculation = `${total - raw * 3} + ${players.get(String(captain)).name} (${raw} × 3) = ${total}`;
+  } else calculation = score.settled ? "Neither captain played" : "Captain points pending";
+  return <div className="chip-calculation" aria-live="polite">
+    <span>{calculation}</span>
+    {gain != null && <b data-gain={Math.sign(gain)}>{gain > 0 && "+"}{gain} vs no chip</b>}
+    {chip === "bb" && gain != null && gain !== bench &&
+      <small>Autosubs already cover {bench - gain} of the {bench} bench points.</small>}
+  </div>;
+}
+
+function Scoreboard({ score, results, average, chip, players }) {
   const counts = lineupProgress(score.starters, results);
   return (
     <section className="points-scoreboard" aria-label="Gameweek totals">
@@ -497,7 +545,7 @@ function Scoreboard({ score, results, average }) {
         FPL average<strong>{average ?? "—"}</strong>
       </div>
       <div className="points-xi">Lineup points<strong>{score.total ?? "—"}</strong></div>
-      <div className="points-bench">Bench points<strong>{score.bench_total ?? "—"}</strong></div>
+      <div className="points-bench">{chip === "bb" ? "Bench included" : "Bench points"}<strong>{score.bench_total ?? "—"}</strong></div>
       <div className="points-progress" role="group" aria-label="Starting XI match progress">
         <div className="points-shirts" aria-hidden="true">
           {Object.entries(counts).map(([state, count]) => Array.from({ length: count }, (_, i) =>
@@ -512,6 +560,7 @@ function Scoreboard({ score, results, average }) {
           )}
         </div>
       </div>
+      {chip && <ChipCalculation chip={chip} score={score} results={results} players={players} />}
     </section>
   );
 }
@@ -537,8 +586,9 @@ function DoubleFixtures({ results, players }) {
   );
 }
 
-function GameweekPoints({ url, players, onPlayer, target, onWeek }) {
+function GameweekPoints({ url, players, onPlayer, target, onWeek, onPick, onSaved, upcoming, requestedWeek, clearRequest }) {
   const [mode, setMode] = useState("view");
+  const [chipDraft, setChipDraft] = useState(null);
   const [ids, setIds] = useState([]);
   const [review, setReview] = useState(null);
   const [pending, setPending] = useState(null);
@@ -555,13 +605,20 @@ function GameweekPoints({ url, players, onPlayer, target, onWeek }) {
   const saved = data?.lineup;
   const picks = view ? saved : draft;
   const results = review?.results ?? data?.results;
-  const score = edit ? selectedPoints(draft, results) : preview ? review.score : data?.score;
-  const dirty = saved ? draft && (draft.captain !== saved.captain || draft.vice !== saved.vice ||
+  const comparing = view && saved && !data.editable && chipDraft?.gw === gw &&
+    chipDraft.revision === data.revision && chipDraft.chip !== data.chip;
+  const chip = view && !comparing ? data?.chip : chipDraft?.chip ?? data?.chip;
+  const score = edit || comparing ? selectedPoints(picks, results, chip) : preview ? review.score : data?.score;
+  const lineupDirty = saved ? draft && (draft.captain !== saved.captain || draft.vice !== saved.vice ||
     draft.bench.some((id, index) => id !== saved.bench[index])) : ids.length > 0 || !!draft;
+  const dirty = lineupDirty || chip !== data?.chip;
+  const chipOnly = preview && !lineupDirty;
+  const used = data?.used_chips?.[chip];
   const hit = pending?.transfer_hit ?? data?.transfer_hit;
   const valid = draft?.captain && draft?.vice && draft.captain !== draft.vice;
 
   function transition(next, lineup = null) {
+    if (next === "view" || view && next === "edit") setChipDraft(null);
     reset(lineup);
     setFailure("");
     setNotice("");
@@ -571,7 +628,7 @@ function GameweekPoints({ url, players, onPlayer, target, onWeek }) {
 
   function leave(next, discard = false) {
     if (busy) return;
-    if (!discard && !view && dirty) {
+    if (!discard && !view && dirty && !chipOnly) {
       setDialog({ next });
       return;
     }
@@ -579,6 +636,42 @@ function GameweekPoints({ url, players, onPlayer, target, onWeek }) {
     setReview(null);
     transition("view");
     if (next !== gw) onWeek(next);
+  }
+
+  // Opening a recorded week from Pick Team must respect any unfinished history edit.
+  useEffect(() => {
+    if (requestedWeek && !busy) {
+      clearRequest(null);
+      leave(requestedWeek);
+    }
+  }, [requestedWeek, busy]);
+
+  // A Pick Team save may release a chip while this preview is still open.
+  useEffect(() => {
+    if (!upcoming || view) return;
+    setData(current => {
+      if (upcoming.gameweek <= current.weeks[0].id) return current;
+      const used = { ...current.used_chips };
+      for (const key of Object.keys(used)) {
+        if (used[key] === upcoming.gameweek) delete used[key];
+      }
+      if (upcoming.chip && (current.gameweek <= 19) === (upcoming.gameweek <= 19)) {
+        used[upcoming.chip] = upcoming.gameweek;
+      }
+      return { ...current, used_chips: used };
+    });
+  }, [upcoming]);
+
+  function changeChip(next) {
+    setFailure("");
+    setNotice("");
+    if (edit || !data.editable) {
+      setChipDraft({ chip: next, gw, revision: data.revision });
+    } else if (next === data.chip && !lineupDirty) {
+      leave(gw, true);
+    } else {
+      send("preview", { ...picks, chip: next, revision: data.revision });
+    }
   }
 
   async function send(action, body) {
@@ -593,19 +686,26 @@ function GameweekPoints({ url, players, onPlayer, target, onWeek }) {
         setData(current => ({ ...current, transfer_hit: response.transfer_hit }));
       } else if (action === "save") {
         setData(response);
+        onSaved();
         setReview(null);
         setIds([]);
         transition("view");
         setNotice(`Gameweek ${gw} lineup saved.`);
       } else {
         setReview(response);
+        setData(current => ({ ...current, used_chips: response.used_chips }));
         if (action === "arrange") {
           transition("edit", draft ? reviseSelection(draft, ids, players) : response.lineup);
         } else {
+          setChipDraft({ chip: response.chip, gw, revision: response.revision });
           transition("preview", response.lineup);
         }
       }
     } catch (problem) {
+      if (problem.usedChips) {
+        setData(current => ({ ...current, used_chips: problem.usedChips }));
+        return;
+      }
       setFailure(problem.detail || (method === "POST"
         ? "Couldn’t load gameweek results. Try again."
         : "Couldn’t confirm the save. Refresh points before trying again."));
@@ -627,6 +727,7 @@ function GameweekPoints({ url, players, onPlayer, target, onWeek }) {
 
   const live = results && Object.values(results).some(result => result.matches.some(match => matchState(match) === "live"));
   const status = build ? `${ids.length} of 15` : edit ? "Before autosubs" : preview ? "Scoring XI"
+    : comparing ? "Comparison only"
     : !saved ? "No lineup" : data.status === "awaiting" ? "Awaiting kickoff"
     : data.status === "provisional" ? (live ? "Live, provisional" : "Provisional")
     : score.settled ? "Final" : "Incomplete results";
@@ -634,12 +735,19 @@ function GameweekPoints({ url, players, onPlayer, target, onWeek }) {
     <Button disabled={busy} onClick={() => transition("edit", saved)}><Pencil /> Edit lineup</Button>
   );
   const summary = preview && <ScoreChange before={review.before} after={score} />;
+  const saveButton = preview && (
+    <Button disabled={busy || !!used}
+      onClick={() => send("save", { ...draft, chip, revision: data.revision, preview: review.preview })}>
+      {!chipOnly && <Check />} {pending?.action === "save" ? "Saving…" : `Save GW${gw} only`}
+    </Button>
+  );
   const automatic = !edit && !build && score &&
     <AutomaticChanges lineup={picks} score={score} players={players} />;
   return (
     <div className="week-points">
       <div className="lineup-context points-heading">
         <WeekSelector weeks={data.weeks} gameweek={gw} disabled={busy} onChange={leave} />
+        {!build && picks && <ChipButtons chip={chip} onChange={changeChip} disabled={busy} />}
         <div className="points-actions">
           {view ? <>
             {saved && <HitEditor key={gw} hit={hit} busy={busy}
@@ -651,6 +759,8 @@ function GameweekPoints({ url, players, onPlayer, target, onWeek }) {
           </> : saved && <small>Hits <b>{hit ? "−" + hit : 0}</b></small>}
         </div>
       </div>
+      {!build && picks && <ChipConflict week={used}
+        onOpen={week => week > data.weeks[0].id ? onPick() : leave(week)} />}
       <div className="week-status points-heading">
         <h2>{build ? "Choose your 15" : edit ? "Edit lineup" : preview ? "Preview" : "Points"}</h2>
         <p role="status" data-live={live || undefined}>{status}{pending?.action === "hits" && " · Saving…"}</p>
@@ -667,12 +777,19 @@ function GameweekPoints({ url, players, onPlayer, target, onWeek }) {
           onContinue={() => send("arrange", { players: ids, revision: data.revision })} /> :
         <div className="week-layout">
           <div>
-            <Scoreboard score={score} results={results} average={(review ?? data).average_entry_score} />
+            <Scoreboard score={score} results={results} average={(review ?? data).average_entry_score}
+              chip={chip} players={players} />
+            {chipOnly && <div className="chip-preview">
+              <span>{review.before.total ?? "—"} → {score.total ?? "—"} pts</span>
+              <button disabled={busy} onClick={() => transition("edit", draft)}>Edit lineup</button>
+              {saveButton}
+            </div>}
+            {chipOnly && failure && <p role="alert">{failure}</p>}
             {score.incomplete && data.status !== "awaiting" &&
               <p className="points-incomplete">Totals include only known scores. Autosubs and captain fallback wait for complete results.</p>}
             {preview && !score.incomplete && !score.settled &&
               <p className="points-incomplete">Provisional scores. Autosubs and captain fallback wait for final results.</p>}
-            {preview && <div className="week-mobile">{summary}{automatic}</div>}
+            {preview && <div className="week-mobile">{!chipOnly && summary}{automatic}</div>}
             {edit && <div className="lineup-feedback">
               {swapError ? <p className="error" role="alert">{swapError}</p> :
                 <p role="status">{selected ? `Swap with ${players.get(String(selected)).name}.` : "Drag players to swap, or use the swap buttons."}</p>}
@@ -680,7 +797,7 @@ function GameweekPoints({ url, players, onPlayer, target, onWeek }) {
               <span>{positionsFor(draft.starters, players).slice(1).join("–")}</span>
             </div>}
             <LineupPitch
-              key={mode + gw} lineup={score} players={players}
+              key={mode + gw} lineup={score} players={players} chip={chip}
               onPlayer={view ? onPlayer : ({ id }) => {
                 if (busy) return;
                 if (selected) choose(id);
@@ -688,20 +805,19 @@ function GameweekPoints({ url, players, onPlayer, target, onWeek }) {
               }}
               onSwap={edit && !busy ? choose : null} onDrop={edit && !busy ? exchange : null}
               selected={selected} captain={edit ? draft.captain : score.captain ?? picks.captain} vice={picks.vice}
-              subtitle={id => pointsLabel(results[id], score.captain === id)}
+              subtitle={id => pointsLabel(results[id], score.captain === id ? (chip === "tc" ? 3 : 2) : 1)}
             />
             <DoubleFixtures results={results} players={players} />
           </div>
           <aside>
-            {view && <>
+            {(view || chipOnly) && <>
               <div className="week-desktop">
                 <div className="week-title"><h2>Saved lineup</h2><b>{positionsFor(saved.starters, players).slice(1).join("–")}</b></div>
-                {editButton}
+                {view && editButton}
                 <SavedSelections lineup={saved} players={players} />
               </div>
-              {automatic}
-              <p className="lineup-notes">Lineup points include captaincy and final automatic substitutions.
-                Hits are recorded separately. Chips are excluded.</p>
+              {view && automatic}
+              <p className="lineup-notes">Hits are recorded separately from lineup points.</p>
             </>}
             {edit && <>
               <h2>Captaincy</h2>
@@ -711,28 +827,26 @@ function GameweekPoints({ url, players, onPlayer, target, onWeek }) {
               {!valid && <p className="error" role="status">Choose two different starters for captain and vice.</p>}
               <p>Swap bench players to change their order. The reserve goalkeeper stays first.</p>
             </>}
-            {preview && <>
+            {preview && !chipOnly && <>
               <div className="week-title"><h2>GW{gw} result</h2><b>{positionsFor(score.starters, players).slice(1).join("–")}</b></div>
               <div className="week-desktop">{summary}</div>
               {!saved && <p>Captain <b>{players.get(String(draft.captain)).name}</b> · Vice <b>{players.get(String(draft.vice)).name}</b></p>}
             </>}
-            {!view && saved && dirty && <Changes before={saved} after={draft} players={players} />}
+            {!view && saved && lineupDirty && <Changes before={saved} after={draft} players={players} />}
             {preview && <div className="week-desktop">{automatic}</div>}
-            {!view && <section>
+            {!view && !chipOnly && <section>
               <p>{edit ? "Preview shows who scores after autosubs and captain changes."
                 : `Only GW${gw} changes. Current picks, balances, transfers and other weeks stay the same.`}</p>
               {failure && <p role="alert">{failure}</p>}
               <div className="week-buttons">
                 {edit ? <>
-                  <Button disabled={busy || !valid || !dirty} onClick={() => send("preview", { ...draft, revision: data.revision })}>
+                  <Button disabled={busy || !valid || !dirty} onClick={() => send("preview", { ...draft, chip, revision: data.revision })}>
                     {busy ? "Loading…" : "Preview result"} <ArrowRight />
                   </Button>
                   {!saved && <Button variant="outline" disabled={busy} onClick={() => transition("build", draft)}>Change players</Button>}
-                  {saved && dirty && <Button variant="ghost" disabled={busy} onClick={() => transition("edit", saved)}><Undo2 /> Reset changes</Button>}
+                  {saved && dirty && <Button variant="ghost" disabled={busy} onClick={() => { setChipDraft(null); transition("edit", saved); }}><Undo2 /> Reset changes</Button>}
                 </> : <>
-                  <Button disabled={busy} onClick={() => send("save", { ...draft, revision: data.revision, preview: review.preview })}>
-                    <Check /> {busy ? "Saving…" : `Save GW${gw} only`}
-                  </Button>
+                  {saveButton}
                   <Button variant="outline" disabled={busy} onClick={() => transition("edit", draft)}>Back to edit</Button>
                 </>}
               </div>
@@ -751,6 +865,9 @@ function GameweekPoints({ url, players, onPlayer, target, onWeek }) {
 export default function CurrentLineup({ season, revision, players, onPlayer, onTransfers, dirty, tab, onTab }) {
   const url = `/api/squad/lineup/${season}/`;
   const [target, setTarget] = useState(null);
+  const [requestedWeek, setRequestedWeek] = useState(null);
+  const [historyVersion, setHistoryVersion] = useState(0);
+  const [upcoming, setUpcoming] = useState(null);
   return (
     <section className="current-lineup" aria-label="Current squad" data-points={tab === "points" || undefined}>
       <Tabs value={tab} onValueChange={onTab}>
@@ -759,11 +876,15 @@ export default function CurrentLineup({ season, revision, players, onPlayer, onT
           <TabsTrigger value="points">Points</TabsTrigger>
         </TabsList>
         <TabsContent value="pick" keepMounted>
-          <PickTeam key={revision} url={url} revision={revision} players={players} onPlayer={onPlayer} onTransfers={onTransfers} dirty={dirty} />
+          <PickTeam key={revision} url={url} revision={revision} players={players} onPlayer={onPlayer} onTransfers={onTransfers}
+            dirty={dirty} historyVersion={historyVersion} onSaved={setUpcoming}
+            onOpen={week => { setRequestedWeek(week); onTab("points"); }} />
         </TabsContent>
         <TabsContent value="points" keepMounted>
           <Activity mode={tab === "points" ? "visible" : "hidden"}>
             <GameweekPoints key={target} target={target} onWeek={setTarget}
+              onPick={() => onTab("pick")} onSaved={() => setHistoryVersion(version => version + 1)}
+              requestedWeek={requestedWeek} clearRequest={setRequestedWeek} upcoming={upcoming}
               url={url + "points/"} players={players} onPlayer={onPlayer} />
           </Activity>
         </TabsContent>

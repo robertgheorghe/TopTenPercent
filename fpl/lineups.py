@@ -7,6 +7,13 @@ from .identity import by_id, club_names
 from .scouting import availability, integer, opponents
 
 
+CHIPS = ("", "bb", "tc")
+
+
+def chip_window(gameweek):
+    return (1, 19) if gameweek <= 19 else (20, 38)
+
+
 def gameweek_window(events, now):
     timed = sorted(
         (datetime.fromisoformat(event["deadline_time"]), identifier, event)
@@ -135,7 +142,9 @@ def automatic_substitutions(lineup, positions, results):
     return choose(starters, missing, available)[1]
 
 
-def lineup_points(lineup, positions, results, final):
+def lineup_points(lineup, positions, results, final, chip=""):
+    if chip not in CHIPS:
+        raise ValueError("Unknown gameweek chip.")
     starters, bench = lineup["starters"], lineup["bench"]
     complete = all(
         results[player]["points"] is not None and results[player]["minutes"] is not None
@@ -146,20 +155,29 @@ def lineup_points(lineup, positions, results, final):
     into_xi = {move["out"]: move["in"] for move in moves}
     onto_bench = {move["in"]: move["out"] for move in moves}
     scoring_xi = [into_xi.get(player, player) for player in starters]
-    bench = [onto_bench.get(player, player) for player in bench]
     captain = lineup["captain"]
     if settled and results[captain]["minutes"] == 0:
         captain = lineup["vice"]
     if not results[captain]["minutes"]:
         captain = None
 
-    def total(identifiers, captain=None):
-        values = [results[player]["points"] * (2 if player == captain else 1)
+    def total(identifiers, multiplier=1):
+        values = [results[player]["points"] * (multiplier if player == captain else 1)
                   for player in identifiers if results[player]["points"] is not None]
         return sum(values) if values else None
+
+    # The no-chip comparison already includes any automatic substitutes.
+    ordinary = total(scoring_xi, 2)
+    if chip == "bb":
+        scoring_xi, moves = starters, []
+        points = total(starters + bench, 2)
+    else:
+        bench = [onto_bench.get(player, player) for player in bench]
+        points = total(scoring_xi, 3) if chip == "tc" else ordinary
 
     return {
         "starters": scoring_xi, "bench": bench, "captain": captain,
         "substitutions": moves, "settled": settled, "incomplete": not complete,
-        "total": total(scoring_xi, captain), "bench_total": total(bench),
+        "total": points, "bench_total": total(bench),
+        "chip_gain": points - ordinary if complete and chip else None,
     }

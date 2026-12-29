@@ -37,6 +37,58 @@
 }
 .lineup-feedback > span { margin-inline-start: auto; white-space: nowrap; font-weight: 700; }
 .lineup-feedback .error { color: var(--color-destructive); }
+.lineup-editor .lineup-feedback { align-items: center; flex-wrap: wrap; gap: 4px 12px; padding-bottom: 10px; }
+.chip-buttons, .chip-buttons button, .chip-conflict, .chip-conflict button, .chip-preview {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.chip-buttons button {
+  min-height: 38px;
+  padding-inline: 12px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.chip-buttons svg, .chip-conflict svg { width: 15px; height: 15px; }
+.chip-buttons button:enabled:hover { border-color: var(--blue); }
+.chip-buttons [aria-pressed="true"] { background: var(--blue); color: white; border-color: var(--blue); }
+.chip-buttons [aria-pressed="true"] svg { stroke-width: 3; }
+.chip-conflict, .chip-preview { flex-wrap: wrap; font-size: 13px; gap: 4px 12px; margin-bottom: 10px; }
+.chip-conflict { padding: 6px 12px; background: #fff4cf; color: #744406; border-radius: 9px; }
+.chip-conflict button, .chip-preview > button:first-of-type { margin-left: auto; font-weight: 650; min-height: 36px; }
+.chip-preview > button:first-of-type { color: var(--blue); }
+.chip-preview button[data-slot="button"] { min-height: 38px; font-size: 13px; padding-inline: 10px; }
+.chip-calculation {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  border-top: 1px solid #405067;
+  padding-top: 10px;
+}
+.points-scoreboard:has(.chip-calculation) { row-gap: 12px; }
+.chip-calculation b { margin-left: auto; }
+.chip-calculation [data-gain="1"] { color: #27f8a0; }
+.chip-calculation [data-gain="-1"] { color: #ffce5c; }
+.chip-calculation small { width: 100%; color: inherit; font-size: 12px; font-weight: 500; }
+.lineup-board .lineup-role[data-triple] { width: 24px; background: #ffce5c; color: #312003; font-size: 13px; }
+.lineup-bench[data-boost] { background: #e3f8f0; box-shadow: inset 0 0 0 1px #86dabc; }
+.lineup-bench h3 span { border-left: 1px solid #88cdb9; padding-left: 8px; margin-left: 4px; color: #076348; font-size: 13px; }
+.points-heading .chip-buttons { margin-left: auto; }
+@media (max-width: 900px) {
+  .week-points .lineup-context .chip-buttons { order: 3; width: 100%; margin-block: 6px; }
+}
+@media (max-width: 640px) {
+  .chip-buttons button { font-size: 12px; padding-inline: 9px; }
+  .lineup-editor .chip-buttons { flex-basis: 100%; }
+  .chip-preview { font-size: 12px; gap: 4px 8px; }
+  .chip-preview button[data-slot="button"] { font-size: 12px; padding-inline: 8px; }
+}
 .lineup-pitch.pitch {
   height: auto;
   min-height: 544px;

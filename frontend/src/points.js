@@ -4,17 +4,20 @@ export function matchState(match) {
 }
 
 // Editing shows selections before automatic changes. The server settles the preview.
-export function selectedPoints(lineup, results) {
+export function selectedPoints(lineup, results, chip = "") {
   const captain = results[lineup.captain]?.minutes ? lineup.captain : null;
-  function total(ids, double = null) {
+  const all = [...lineup.starters, ...lineup.bench];
+  function total(ids, multiplier = 1) {
     const known = ids.filter(id => results[id].points != null);
     return known.length ? known.reduce((sum, id) =>
-      sum + results[id].points * (double === id ? 2 : 1), 0) : null;
+      sum + results[id].points * (captain === id ? multiplier : 1), 0) : null;
   }
+  const incomplete = all.some(id =>
+    results[id].points == null || results[id].participated == null || results[id].minutes == null);
+  const points = total(chip === "bb" ? all : lineup.starters, chip === "tc" ? 3 : 2);
   return {
-    ...lineup, captain, total: total(lineup.starters, captain), bench_total: total(lineup.bench),
-    incomplete: [...lineup.starters, ...lineup.bench].some(id =>
-      results[id].points == null || results[id].participated == null || results[id].minutes == null),
+    ...lineup, captain, total: points, bench_total: total(lineup.bench), incomplete,
+    chip_gain: chip && !incomplete ? points - total(lineup.starters, 2) : null,
   };
 }
 
@@ -55,9 +58,9 @@ export function opponentLabel(match) {
 }
 
 // Points are the gameweek total, even when a second fixture is still to come.
-export function pointsLabel(result, doubled) {
+export function pointsLabel(result, multiplier = 1) {
   if (result.blank) return { text: "Blank" };
-  const points = result.points == null ? null : result.points * (doubled ? 2 : 1);
+  const points = result.points == null ? null : result.points * multiplier;
   if (!result.matches.length) return { text: points == null ? "No data" : points + " pts" };
 
   const live = result.matches.find(match => matchState(match) === "live");

@@ -1,7 +1,7 @@
 from datetime import datetime
 from unittest import TestCase
 
-from fpl.lineups import default_lineup, gameweek_results, gameweek_window, lineup_points, pick_context, validate_lineup
+from fpl.lineups import chip_window, default_lineup, gameweek_results, gameweek_window, lineup_points, pick_context, validate_lineup
 
 
 OWNED = list(range(1, 16))
@@ -14,6 +14,43 @@ def result(points=3, minutes=90, participated=True):
 
 
 class LineupTests(TestCase):
+    def test_chip_windows_are_separate_at_gameweek_twenty(self):
+        for gw in (1, 19, 20, 38):
+            self.assertEqual(chip_window(gw), (1, 19) if gw <= 19 else (20, 38))
+
+    def test_boost_preserves_the_bench_and_compares_against_autosubs(self):
+        results = {p: result() for p in OWNED}
+        results.update({13: result(0, 0, False), 6: result(9), 7: result(-2), 8: result(7)})
+        boost = lineup_points(LINEUP, POSITIONS, results, True, "bb")
+        self.assertEqual(boost["captain"], 8)
+        self.assertEqual(boost["total"], sum(r["points"] for r in results.values()) + 7)
+        self.assertEqual((boost["bench_total"], boost["chip_gain"]), (13, 4))
+        self.assertEqual((boost["starters"], boost["bench"], boost["substitutions"]),
+                         (LINEUP["starters"], LINEUP["bench"], []))
+
+    def test_triple_captain_uses_gameweek_total_and_only_a_confirmed_fallback(self):
+        results = {p: result() for p in OWNED}
+        for points in (12, 0, -2):
+            results[13] = result(points, 180)
+            score = lineup_points(LINEUP, POSITIONS, results, True, "tc")
+            self.assertEqual((score["total"], score["chip_gain"]), (30 + 3 * points, points))
+        results[13] = result(0, 0, False)
+        self.assertIsNone(lineup_points(LINEUP, POSITIONS, results, False, "tc")["captain"])
+        score = lineup_points(LINEUP, POSITIONS, results, True, "tc")
+        self.assertEqual((score["captain"], score["total"], score["chip_gain"]), (8, 39, 3))
+        results[8] = result(0, 0, False)
+        score = lineup_points(LINEUP, POSITIONS, results, True, "tc")
+        self.assertEqual((score["captain"], score["chip_gain"]), (None, 0))
+
+    def test_incomplete_chips_never_infer_missing_scores_or_gains(self):
+        results = {p: result(None, None, None) for p in OWNED}
+        for chip in ("bb", "tc"):
+            self.assertIsNone(lineup_points(LINEUP, POSITIONS, results, True, chip)["total"])
+        results[2] = result(-1)
+        boost = lineup_points(LINEUP, POSITIONS, results, True, "bb")
+        self.assertEqual((boost["total"], boost["chip_gain"]), (-1, None))
+        self.assertFalse(boost["settled"])
+
     def test_availability_is_independent_of_blanks_and_missing_players(self):
         bootstrap = {
             "teams": [{"id": 1, "short_name": "ARS"}],

@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from fpl.fetch import fetch_observation
 from fpl.identity import POSITION_COUNTS, by_id, club_names
 from fpl.lineups import (
-    default_lineup, gameweek_results, gameweek_window, lineup_points, pick_context, validate_lineup,
+    CHIPS, chip_window, default_lineup, gameweek_results, gameweek_window, lineup_points, pick_context, validate_lineup,
 )
 from fpl.scouting import integer, schedule
 
@@ -64,6 +64,17 @@ def lineup_record(squad, gw):
     return GameweekLineup.objects.filter(squad=squad, gameweek=gw).first()
 
 
+def other_chips(season, gw):
+    # Include the upcoming lineup when checking a correction to an earlier week.
+    weeks = GameweekLineup.objects.filter(squad_id=season, gameweek__range=chip_window(gw))
+    return dict(weeks.exclude(gameweek=gw).exclude(chip="").values_list("chip", "gameweek"))
+
+
+def duplicate_chip(used, chip):
+    return Response({"detail": f"Chip already used in GW{used[chip]}. Remove it there first.",
+                     "used_chips": used}, status=409)
+
+
 def same_squad(picks, ids):
     return picks and set(picks["starters"] + picks["bench"]) == set(ids)
 
@@ -94,16 +105,23 @@ def save_lineup(request, season, events):
         record = lineup_record(squad, event["id"])
         if data["revision"] != (record.revision if record else 0):
             return Response({"detail": "The lineup changed in another tab. Reload before saving."}, status=409)
+        chip = data.get("chip", record.chip if record else "")
+        if chip not in CHIPS:
+            return Response({"detail": "Unknown gameweek chip."}, status=400)
+        used = other_chips(season, event["id"])
+        if chip in used:
+            return duplicate_chip(used, chip)
         if record:
             record.picks = picks
             record.pick_team_picks = picks
+            record.chip = chip
             record.revision += 1
-            record.save(update_fields=["picks", "pick_team_picks", "revision"])
+            record.save(update_fields=["picks", "pick_team_picks", "chip", "revision"])
         else:
             record = GameweekLineup.objects.create(
-                squad=squad, gameweek=event["id"], picks=picks, pick_team_picks=picks,
+                squad=squad, gameweek=event["id"], picks=picks, pick_team_picks=picks, chip=chip,
             )
-        return Response({"lineup": record.picks, "revision": record.revision})
+        return Response({"lineup": record.picks, "revision": record.revision, "chip": chip, "used_chips": used})
 
 
 @api_view(["GET", "PUT"])
@@ -142,6 +160,7 @@ def lineup(request, season):
             picks = default_lineup(owned, positions)
         return Response({
             **response, "lineup": picks, "saved": saved, "squad_changed": bool(record and not saved),
+            "chip": record.chip if record else "", "used_chips": other_chips(season, gw),
             "revision": record.revision if record else 0, "squad_revision": squad.revision,
             **pick_context(owned, fixture_list(catalog, bootstrap, events, gw), bootstrap),
         })
@@ -200,7 +219,7 @@ def historical_picks(data, record, positions, catalog):
     return validate_lineup(data, owned, positions)
 
 
-def scored_week(catalog, bootstrap, events, gw, picks, positions):
+def scored_week(catalog, bootstrap, events, gw, picks, positions, chip):
     fixtures = fixture_list(catalog, bootstrap, events, gw)
     started = any(f.get("started") is True or f.get("finished") is True for f in fixtures.values())
     event = events[gw]
@@ -212,7 +231,7 @@ def scored_week(catalog, bootstrap, events, gw, picks, positions):
     return {
         "lineup": picks, "results": results,
         "status": "final" if final else "provisional" if started else "awaiting",
-        "score": lineup_points(picks, positions, results, final) if picks["captain"] else None,
+        "score": lineup_points(picks, positions, results, final, chip) if picks["captain"] else None,
     }
 
 
@@ -230,12 +249,18 @@ def save_history(catalog, payload):
     record = GameweekLineup.objects.filter(squad_id=active.pk, gameweek=gw).first()
     if payload["revision"] != (record.revision if record else 0):
         return conflict()
+    chip = payload["chip"]
+    # Another week can claim this chip between preview and confirmation.
+    payload["used_chips"] = other_chips(active.pk, gw)
+    if chip in payload["used_chips"]:
+        return duplicate_chip(payload["used_chips"], chip)
     if record:
         record.picks = payload["lineup"]
+        record.chip = chip
         record.revision += 1
-        record.save(update_fields=["picks", "revision"])
+        record.save(update_fields=["picks", "chip", "revision"])
     else:
-        record = GameweekLineup.objects.create(squad_id=active.pk, gameweek=gw, picks=payload["lineup"])
+        record = GameweekLineup.objects.create(squad_id=active.pk, gameweek=gw, picks=payload["lineup"], chip=chip)
         for week in payload["weeks"]:
             if week["id"] == gw:
                 week["saved"] = True
@@ -267,6 +292,7 @@ def points(request, season, gameweek=None):
         editable = squad_exists and events[gw].get("finished") is True
         payload = {
             "gameweek": gw, "editable": editable, "revision": revision,
+            "chip": record.chip if record else "", "used_chips": other_chips(season, gw),
             "average_entry_score": integer(events[gw].get("average_entry_score"), 0),
             "transfer_hit": record.transfer_hit if record else 0,
             "weeks": [{"id": n, "saved": n in saved_weeks, "finished": events[n].get("finished") is True}
@@ -276,7 +302,7 @@ def points(request, season, gameweek=None):
         if request.method == "GET":
             if not record:
                 return Response({**payload, "lineup": None})
-            return Response({**payload, **scored_week(catalog, bootstrap, events, gw, record.picks, positions)})
+            return Response({**payload, **scored_week(catalog, bootstrap, events, gw, record.picks, positions, record.chip)})
 
         if not editable or gameweek is None:
             return Response({"detail": "Choose a finished gameweek with a saved season squad."}, status=409)
@@ -290,18 +316,22 @@ def points(request, season, gameweek=None):
             picks = historical_picks(data, record, positions, catalog)
         except ValueError as error:
             return Response({"detail": str(error)}, status=400)
-        payload.update(scored_week(catalog, bootstrap, events, gw, picks, positions))
+        chip = data.get("chip", payload["chip"])
+        if chip not in CHIPS:
+            return Response({"detail": "Unknown gameweek chip."}, status=400)
+        payload["chip"] = chip
+        payload.update(scored_week(catalog, bootstrap, events, gw, picks, positions, chip))
         if not payload["score"]:
             if request.method == "POST":
                 return Response(payload)  # Manual squad ready for captain selection.
             return Response({"detail": "Choose captain and vice, then preview."}, status=400)
 
         # Bind confirmation to the previewed week, exact picks and scoring outcome.
-        review = [season, gw, revision, picks, payload["score"]]
+        review = [season, gw, revision, picks, chip, payload["score"]]
         if request.method == "POST":
             if record:
                 payload["before"] = lineup_points(
-                    record.picks, positions, payload["results"], payload["status"] == "final",
+                    record.picks, positions, payload["results"], payload["status"] == "final", record.chip,
                 )
             return Response({**payload, "preview": signing.dumps(review, salt="points-preview")})
         try:

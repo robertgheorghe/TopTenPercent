@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from django.core.cache import cache
 from django.core.management import call_command, CommandError
+from django.db import IntegrityError, transaction
 from rest_framework.test import APITestCase
 
 from fpl.fetch import BASE
@@ -114,7 +115,7 @@ class SquadSetupTests(APITestCase):
         self.assertNotIn("16", initial["availability"])
         self.assertEqual(initial["gameweek"]["id"], 1)
         self.assertIsNone(self.client.get(url + "points/").json()["lineup"])
-        save_data = {**initial["lineup"], "captain": 13, "vice": 8, "gameweek": 1,
+        save_data = {**initial["lineup"], "captain": 13, "vice": 8, "gameweek": 1, "chip": "tc",
                      "squad_revision": squad["revision"], "revision": 0}
         self.assertEqual(self.client.put(url, {**save_data, "vice": 13}, format="json").status_code, 400)
         saved = self.client.put(url, save_data, format="json")
@@ -127,18 +128,24 @@ class SquadSetupTests(APITestCase):
 
         now.return_value = after
         self.assertEqual(self.client.put(url, {**save_data, "revision": 1}, format="json").status_code, 409)
-        self.assertEqual(self.client.get(url).json()["gameweek"]["id"], 2)
+        upcoming = self.client.get(url).json()
+        self.assertEqual(upcoming["gameweek"]["id"], 2)
+        self.assertEqual(upcoming["chip"], "")
+        self.assertEqual(upcoming["used_chips"], {"tc": 1})
         provisional = self.client.get(url + "points/").json()
         self.assertEqual(provisional["status"], "provisional")
+        self.assertEqual(provisional["chip"], "tc")
+        self.assertIsNone(provisional["score"]["captain"])
         self.assertEqual(provisional["score"]["substitutions"], [])
 
-        self.assertEqual(self.client.put(url, {**save_data, "gameweek": 2}, format="json").status_code, 200)
+        self.assertEqual(self.client.put(url, {**save_data, "gameweek": 2, "chip": "bb"}, format="json").status_code, 200)
         move = {"season": 2026, "revision": squad["revision"], "outgoing": 15, "incoming": 16,
                 "gameweek": 2, "upcoming": 2, "free_transfers": None,
                 "selling_price": 51, "purchase_price": 51}
         self.assertEqual(self.client.post(self.url + "transfers/", move, format="json").status_code, 201)
         review = self.client.get(url).json()
         self.assertTrue(review["squad_changed"])
+        self.assertEqual(review["chip"], "bb")
         self.assertFalse(review["saved"])
         self.assertEqual(review["gameweek"]["id"], 2)
         self.assertIn(16, review["lineup"]["starters"])
@@ -146,6 +153,7 @@ class SquadSetupTests(APITestCase):
                   "squad_revision": review["squad_revision"], "revision": review["revision"]}
         self.assertEqual(self.client.put(url, resave, format="json").status_code, 200)
         self.assertFalse(self.client.get(url).json()["squad_changed"])
+        self.assertEqual(self.client.get(url).json()["chip"], "bb")
         events[0].update(finished=True, data_checked=True)
         for incomplete in ([], fixtures[1:], fixtures[:-1]):
             with self.subTest(fixture_count=len(incomplete)), patch.dict(payloads, {"fixtures/": incomplete}):
@@ -158,6 +166,7 @@ class SquadSetupTests(APITestCase):
         self.assertIn(15, points["lineup"]["starters"])
         self.assertEqual(points["score"]["substitutions"], [{"out": 3, "in": 6}, {"out": 13, "in": 7}])
         self.assertEqual(points["score"]["captain"], 8)
+        self.assertEqual(points["score"]["chip_gain"], 4)
 
     @patch("toptenpercent.lineups.timezone.now")
     @patch("toptenpercent.lineups.official")
@@ -242,6 +251,44 @@ class SquadSetupTests(APITestCase):
         self.points = self.url + "lineup/2026/points/"
         return live
 
+    def test_database_enforces_each_chip_once_per_half(self):
+        self.historical_setup()
+        for gw, chip in [(18, "bb"), (19, "tc"), (20, "tc"), (21, "bb")]:
+            GameweekLineup.objects.create(squad_id=2026, picks=self.picks, gameweek=gw, chip=chip)
+        for gw, chip in [(2, "tc"), (17, "bb"), (22, "tc"), (38, "bb"), (10, "xx")]:
+            with self.subTest(gw=gw, chip=chip), self.assertRaises(IntegrityError), transaction.atomic():
+                GameweekLineup.objects.create(squad_id=2026, picks=self.picks, gameweek=gw, chip=chip)
+
+    def test_chip_is_week_specific_and_verified_again_under_the_squad_lock(self):
+        self.historical_setup()
+        url = self.url + "lineup/2026/"
+        upcoming = self.client.get(url).json()
+        self.assertEqual(upcoming["chip"], "")
+        body = {**upcoming["lineup"], "revision": 0, "squad_revision": upcoming["squad_revision"],
+                "gameweek": upcoming["gameweek"]["id"], "chip": "tc"}
+        past = self.points + "1/"
+        change = {**self.picks, "revision": 1, "chip": "tc"}
+        for invalid in (None, False, "wildcard", ["bb", "tc"]):
+            self.assertEqual(self.client.put(url, {**body, "chip": invalid}, format="json").status_code, 400)
+            self.assertEqual(self.client.post(past, {**change, "chip": invalid}, format="json").status_code, 400)
+        preview = self.client.post(past, change, format="json").json()
+        self.assertEqual(preview["score"]["total"], preview["before"]["total"] + 8)
+        confirm = {**change, "preview": preview["preview"]}
+        self.assertEqual(self.client.put(past, {**confirm, "chip": ""}, format="json").status_code, 409)
+        self.assertEqual(self.client.put(url, body, format="json").json()["chip"], "tc")
+        self.assertEqual(self.client.get(url).json()["chip"], "tc")
+        self.assertEqual(self.client.put(past, confirm, format="json").status_code, 409)
+        repeat = self.client.post(past, change, format="json").json()
+        self.assertEqual(repeat["used_chips"], {"tc": body["gameweek"]})
+        self.assertEqual(repeat["score"], preview["score"])
+        self.assertEqual(self.client.put(url, {**body, "revision": 1, "chip": ""}, format="json").status_code, 200)
+        saved = self.client.put(past, confirm, format="json").json()
+        self.assertEqual((saved["chip"], saved["transfer_hit"]), ("tc", 4))
+        self.assertEqual(self.client.get(past).json()["score"], preview["score"])
+        self.assertEqual(self.client.put(url, {**body, "revision": 2}, format="json").status_code, 409)
+        self.assertEqual(self.client.get(url).json()["used_chips"], {"tc": 1})
+        self.assertEqual(self.client.get(url).json()["chip"], "")
+
     def test_points_report_the_selected_weeks_fpl_average_independently_of_lineups(self):
         self.historical_setup()
         self.events[0]["average_entry_score"] = 58
@@ -281,7 +328,7 @@ class SquadSetupTests(APITestCase):
         self.assertEqual(before["gameweek"], 1)
         self.assertEqual([w["id"] for w in before["weeks"]], [3, 2, 1])
         self.assertEqual(self.client.get(self.points).json()["gameweek"], 3)
-        change = {**self.picks, "revision": 1, "bench": [2, 12, 6, 7], "captain": 13}
+        change = {**self.picks, "revision": 1, "bench": [2, 12, 6, 7], "captain": 13, "chip": "tc"}
         preview = self.client.post(url, change, format="json").json()
         self.assertEqual(preview["before"], before["score"])
         self.assertEqual(preview["score"]["captain"], 10)
@@ -304,6 +351,7 @@ class SquadSetupTests(APITestCase):
         self.first.refresh_from_db()
         self.assertEqual(self.first.picks, preview["lineup"])
         self.assertEqual(self.first.pick_team_picks, self.picks)
+        self.assertEqual(self.first.chip, "tc")
         self.assertEqual(unaffected(), original)
 
     def test_manual_history_is_validated_and_never_seeds_pick_team(self):
@@ -321,7 +369,7 @@ class SquadSetupTests(APITestCase):
         response = self.client.post(url, {"players": ids, "revision": 0}, format="json").json()
         self.assertIsNone(response["lineup"]["captain"])
         self.assertIsNone(response["score"])
-        change = {**response["lineup"], "captain": 9, "vice": 10, "revision": 0}
+        change = {**response["lineup"], "captain": 9, "vice": 10, "revision": 0, "chip": "bb"}
         self.assertEqual(self.client.post(url, {**change, "vice": 9}, format="json").status_code, 400)
         preview = self.client.post(url, change, format="json").json()
         self.assertFalse(GameweekLineup.objects.filter(gameweek=2).exists())
@@ -331,6 +379,8 @@ class SquadSetupTests(APITestCase):
         self.assertEqual(self.client.get(url).json()["lineup"], preview["lineup"])
         self.assertEqual(self.client.get(pick_url).json()["lineup"], original)
         self.assertIsNone(GameweekLineup.objects.get(gameweek=2).pick_team_picks)
+        self.assertEqual(self.client.get(url).json()["chip"], "bb")
+        self.assertEqual(self.client.get(pick_url).json()["chip"], "")
         different = {**change, "revision": 1, "starters": change["starters"][:-1] + [16]}
         self.assertEqual(self.client.post(url, different, format="json").status_code, 400)
 

@@ -52,7 +52,14 @@ Older weeks leave your current allowance unchanged. The app never submits
 transfers to FPL.
 
 In **Current squad**, save your lineup in **Pick Team** before each
-gameweek deadline. **Points** opens on the latest locked gameweek.
+gameweek deadline. Toggle **Bench Boost** or **Triple Captain** and save
+the lineup to record a chip locally. Tap the active chip again to clear
+it. Each chip is available once in GW1–19 and again in GW20–38.
+
+**Points** opens on the latest locked gameweek. Tap a chip to compare
+scores. Live comparisons are temporary. For a finished week, review the
+preview and save that week only. If the chip is already recorded, open
+the linked week and remove it there before saving it elsewhere.
 **FPL average** shows the official average across managers for the
 selected gameweek. A dash means the average is unavailable.
 Each small shirt counts one starter. Purple means finished, green means
